@@ -90,7 +90,7 @@ test("V2 end-to-end: UbuntuAgent -> /api/ingest/system -> /api/server, /api/jobs
       assert.match(uiHtml, /data-tab="server"/);
       assert.match(uiHtml, /data-tab="jobs"/);
       assert.match(uiHtml, /data-tab="alerts"/);
-      assert.match(uiHtml, /powered by node watch -Raithatha Harsh/);
+      assert.match(uiHtml, /powered by nodivance -Raithatha Harsh/);
     } finally {
       await new Promise((resolve) => server.close(resolve));
     }

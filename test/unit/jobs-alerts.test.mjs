@@ -240,7 +240,7 @@ test("sendEmailAlertSmtp completes full SMTP handshake against a local TCP serve
     );
     assert.equal(res.ok, true);
     assert.match(bodyBuffer, /Subject: \[NodeWatch FIRING\] high_cpu_usage/);
-    assert.match(bodyBuffer, /powered by node watch -Raithatha Harsh/);
+    assert.match(bodyBuffer, /powered by nodivance -Raithatha Harsh/);
   } finally {
     await new Promise((r) => server.close(r));
   }
