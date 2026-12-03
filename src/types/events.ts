@@ -90,13 +90,73 @@ export interface HealthSnapshot {
   cpuSystemUs: number;
 }
 
+export interface SystemMetricSnapshot {
+  kind: "system";
+  id: string;
+  projectId: string;
+  serverId: string;
+  timestamp: number;
+  cpuPercent: number;
+  load1m: number;
+  load5m: number;
+  load15m: number;
+  memTotalBytes: number;
+  memUsedBytes: number;
+  memPercent: number;
+  diskTotalBytes: number;
+  diskUsedBytes: number;
+  diskPercent: number;
+  diskReadBytesSec: number;
+  diskWriteBytesSec: number;
+  netRxBytesSec: number;
+  netTxBytesSec: number;
+  processCount: number;
+}
+
+export type JobStatus = "pending" | "active" | "completed" | "failed";
+
+export interface JobTelemetryEvent {
+  kind: "job";
+  id: string;
+  projectId: string;
+  jobName: string;
+  jobId: string;
+  queueName: string;
+  timestamp: number;
+  status: JobStatus;
+  durationMs?: number;
+  attempts: number;
+  errorMessage?: string;
+  meta?: Record<string, unknown>;
+}
+
+export type AlertSeverity = "info" | "warn" | "critical";
+export type AlertStatus = "firing" | "resolved";
+
+export interface AlertRecord {
+  id: string;
+  projectId: string;
+  ruleName: string;
+  severity: AlertSeverity;
+  metric: string;
+  value: number;
+  threshold: number;
+  message: string;
+  channels: string[];
+  status: AlertStatus;
+  firedAt: number;
+  resolvedAt?: number;
+}
+
 export type TelemetryEvent =
   | RequestTelemetryEvent
   | AppLogEvent
   | ErrorTelemetryEvent
   | DbMetricSnapshot
   | DbSlowQueryEvent
-  | HealthSnapshot;
+  | HealthSnapshot
+  | SystemMetricSnapshot
+  | JobTelemetryEvent;
 
 export interface TelemetryBatch {
   requests: RequestTelemetryEvent[];
@@ -105,4 +165,6 @@ export interface TelemetryBatch {
   dbMetrics: DbMetricSnapshot[];
   dbSlowQueries: DbSlowQueryEvent[];
   healthSnapshots: HealthSnapshot[];
+  systemMetrics: SystemMetricSnapshot[];
+  jobs: JobTelemetryEvent[];
 }

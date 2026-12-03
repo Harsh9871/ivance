@@ -10,7 +10,9 @@ import type {
   DbSlowQueryEvent,
   ErrorTelemetryEvent,
   HealthSnapshot,
+  JobTelemetryEvent,
   RequestTelemetryEvent,
+  SystemMetricSnapshot,
   TelemetryBatch,
   TelemetryEvent,
 } from "../types/events.js";
@@ -28,6 +30,8 @@ function partitionEvents(events: TelemetryEvent[]): TelemetryBatch {
     dbMetrics: [],
     dbSlowQueries: [],
     healthSnapshots: [],
+    systemMetrics: [],
+    jobs: [],
   };
 
   for (const ev of events) {
@@ -49,6 +53,12 @@ function partitionEvents(events: TelemetryEvent[]): TelemetryBatch {
         break;
       case "health":
         batch.healthSnapshots.push(ev);
+        break;
+      case "system":
+        batch.systemMetrics.push(ev);
+        break;
+      case "job":
+        batch.jobs.push(ev);
         break;
     }
   }
@@ -277,6 +287,30 @@ export class NodeWatchEngine {
       kind: "health",
       id: crypto.randomUUID(),
       projectId: this.config.app.projectId,
+    });
+  }
+
+  public recordSystemMetric(snapshot: Omit<SystemMetricSnapshot, "kind" | "id" | "projectId"> & { projectId?: string }): void {
+    if (this.closed) return;
+    this.enqueue({
+      ...snapshot,
+      kind: "system",
+      id: crypto.randomUUID(),
+      projectId: snapshot.projectId ?? this.config.app.projectId,
+    });
+  }
+
+  public recordJob(job: Omit<JobTelemetryEvent, "kind" | "id" | "projectId" | "timestamp"> & { timestamp?: number }): void {
+    if (!this.config.monitoring.jobs || this.closed) return;
+    const redactedMeta = job.meta ? (this.redactor.redactObject(job.meta) as Record<string, unknown>) : undefined;
+    this.enqueue({
+      ...job,
+      kind: "job",
+      id: crypto.randomUUID(),
+      projectId: this.config.app.projectId,
+      timestamp: job.timestamp ?? Date.now(),
+      errorMessage: job.errorMessage ? this.redactor.redactString(job.errorMessage) : undefined,
+      meta: redactedMeta,
     });
   }
 

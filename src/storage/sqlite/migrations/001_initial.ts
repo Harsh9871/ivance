@@ -125,4 +125,65 @@ export const SQLITE_MIGRATIONS: readonly SqliteMigration[] = [
       CREATE INDEX IF NOT EXISTS idx_nw_health_proj_ts ON nw_health_snapshots (project_id, timestamp DESC);
     `,
   },
+  {
+    version: 2,
+    name: "002_v2_infrastructure",
+    upSql: `
+      CREATE TABLE IF NOT EXISTS nw_system_metrics (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES nw_projects(id) ON DELETE CASCADE,
+        server_id TEXT NOT NULL,
+        timestamp INTEGER NOT NULL,
+        cpu_percent REAL NOT NULL,
+        load_1m REAL NOT NULL,
+        load_5m REAL NOT NULL,
+        load_15m REAL NOT NULL,
+        mem_total_bytes INTEGER NOT NULL,
+        mem_used_bytes INTEGER NOT NULL,
+        mem_percent REAL NOT NULL,
+        disk_total_bytes INTEGER NOT NULL,
+        disk_used_bytes INTEGER NOT NULL,
+        disk_percent REAL NOT NULL,
+        disk_read_bytes_sec REAL NOT NULL,
+        disk_write_bytes_sec REAL NOT NULL,
+        net_rx_bytes_sec REAL NOT NULL,
+        net_tx_bytes_sec REAL NOT NULL,
+        process_count INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_nw_sys_proj_srv_ts ON nw_system_metrics (project_id, server_id, timestamp DESC);
+
+      CREATE TABLE IF NOT EXISTS nw_job_events (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES nw_projects(id) ON DELETE CASCADE,
+        job_name TEXT NOT NULL,
+        job_id TEXT NOT NULL,
+        queue_name TEXT NOT NULL,
+        timestamp INTEGER NOT NULL,
+        status TEXT NOT NULL,
+        duration_ms REAL,
+        attempts INTEGER NOT NULL DEFAULT 1,
+        error_message TEXT,
+        meta_json TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_nw_jobs_proj_ts ON nw_job_events (project_id, timestamp DESC);
+      CREATE INDEX IF NOT EXISTS idx_nw_jobs_proj_status_ts ON nw_job_events (project_id, status, timestamp DESC);
+
+      CREATE TABLE IF NOT EXISTS nw_alerts (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES nw_projects(id) ON DELETE CASCADE,
+        rule_name TEXT NOT NULL,
+        severity TEXT NOT NULL,
+        metric TEXT NOT NULL,
+        value REAL NOT NULL,
+        threshold REAL NOT NULL,
+        message TEXT NOT NULL,
+        channels_json TEXT NOT NULL,
+        status TEXT NOT NULL,
+        fired_at INTEGER NOT NULL,
+        resolved_at INTEGER
+      );
+      CREATE INDEX IF NOT EXISTS idx_nw_alerts_proj_fired ON nw_alerts (project_id, fired_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_nw_alerts_proj_status ON nw_alerts (project_id, status);
+    `,
+  },
 ];

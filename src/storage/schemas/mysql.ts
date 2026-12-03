@@ -122,5 +122,62 @@ CREATE TABLE IF NOT EXISTS ${prefix}health_snapshots (
   INDEX idx_${prefix}health_proj_ts (project_id, timestamp DESC),
   CONSTRAINT fk_${prefix}health_project FOREIGN KEY (project_id) REFERENCES ${prefix}projects(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS ${prefix}system_metrics (
+  id VARCHAR(64) PRIMARY KEY,
+  project_id VARCHAR(64) NOT NULL,
+  server_id VARCHAR(128) NOT NULL,
+  timestamp BIGINT NOT NULL,
+  cpu_percent DOUBLE NOT NULL,
+  load_1m DOUBLE NOT NULL,
+  load_5m DOUBLE NOT NULL,
+  load_15m DOUBLE NOT NULL,
+  mem_total_bytes BIGINT NOT NULL,
+  mem_used_bytes BIGINT NOT NULL,
+  mem_percent DOUBLE NOT NULL,
+  disk_total_bytes BIGINT NOT NULL,
+  disk_used_bytes BIGINT NOT NULL,
+  disk_percent DOUBLE NOT NULL,
+  disk_read_bytes_sec DOUBLE NOT NULL,
+  disk_write_bytes_sec DOUBLE NOT NULL,
+  net_rx_bytes_sec DOUBLE NOT NULL,
+  net_tx_bytes_sec DOUBLE NOT NULL,
+  process_count INT NOT NULL,
+  INDEX idx_${prefix}sys_proj_srv_ts (project_id, server_id, timestamp DESC),
+  CONSTRAINT fk_${prefix}sys_project FOREIGN KEY (project_id) REFERENCES ${prefix}projects(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS ${prefix}job_events (
+  id VARCHAR(64) PRIMARY KEY,
+  project_id VARCHAR(64) NOT NULL,
+  job_name VARCHAR(128) NOT NULL,
+  job_id VARCHAR(128) NOT NULL,
+  queue_name VARCHAR(128) NOT NULL,
+  timestamp BIGINT NOT NULL,
+  status VARCHAR(24) NOT NULL,
+  duration_ms DOUBLE,
+  attempts INT NOT NULL DEFAULT 1,
+  error_message TEXT,
+  meta_json JSON,
+  INDEX idx_${prefix}jobs_proj_ts (project_id, timestamp DESC),
+  CONSTRAINT fk_${prefix}jobs_project FOREIGN KEY (project_id) REFERENCES ${prefix}projects(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS ${prefix}alerts (
+  id VARCHAR(64) PRIMARY KEY,
+  project_id VARCHAR(64) NOT NULL,
+  rule_name VARCHAR(128) NOT NULL,
+  severity VARCHAR(24) NOT NULL,
+  metric VARCHAR(64) NOT NULL,
+  value DOUBLE NOT NULL,
+  threshold DOUBLE NOT NULL,
+  message TEXT NOT NULL,
+  channels_json JSON NOT NULL,
+  status VARCHAR(24) NOT NULL,
+  fired_at BIGINT NOT NULL,
+  resolved_at BIGINT,
+  INDEX idx_${prefix}alerts_proj_fired (project_id, fired_at DESC),
+  CONSTRAINT fk_${prefix}alerts_project FOREIGN KEY (project_id) REFERENCES ${prefix}projects(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 `.trim();
 }

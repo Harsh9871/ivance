@@ -2,9 +2,12 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type {
+  AlertQuery,
   DbStatsQuery,
   ErrorGroupRecord,
   ErrorQuery,
+  JobQuery,
+  JobSummary,
   LogQuery,
   MigrationResult,
   PaginatedResult,
@@ -12,15 +15,19 @@ import type {
   RequestMetricsSummary,
   RequestQuery,
   StorageAdapter,
+  SystemMetricsQuery,
 } from "../../types/adapters.js";
 import type { ResolvedNodeWatchConfig } from "../../types/config.js";
 import type {
+  AlertRecord,
   AppLogEvent,
   DbMetricSnapshot,
   DbSlowQueryEvent,
   HealthSnapshot,
+  JobTelemetryEvent,
   ProjectRegistration,
   RequestTelemetryEvent,
+  SystemMetricSnapshot,
   TelemetryBatch,
 } from "../../types/events.js";
 import { openSqliteConnection, type SqliteConnection } from "./driver.js";
@@ -177,7 +184,9 @@ export class SqliteStorageAdapter implements StorageAdapter {
       batch.errors.length +
       batch.dbMetrics.length +
       batch.dbSlowQueries.length +
-      batch.healthSnapshots.length;
+      batch.healthSnapshots.length +
+      batch.systemMetrics.length +
+      batch.jobs.length;
 
     if (total === 0) return;
 
@@ -326,6 +335,62 @@ export class SqliteStorageAdapter implements StorageAdapter {
             h.eventLoopLagMs,
             h.cpuUserUs,
             h.cpuSystemUs
+          );
+        }
+      }
+
+      if (batch.systemMetrics.length > 0) {
+        const stmt = db.prepare(
+          `INSERT INTO nw_system_metrics
+           (id, project_id, server_id, timestamp, cpu_percent, load_1m, load_5m, load_15m,
+            mem_total_bytes, mem_used_bytes, mem_percent, disk_total_bytes, disk_used_bytes, disk_percent,
+            disk_read_bytes_sec, disk_write_bytes_sec, net_rx_bytes_sec, net_tx_bytes_sec, process_count)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        );
+        for (const s of batch.systemMetrics) {
+          stmt.run(
+            s.id,
+            s.projectId,
+            s.serverId,
+            s.timestamp,
+            s.cpuPercent,
+            s.load1m,
+            s.load5m,
+            s.load15m,
+            s.memTotalBytes,
+            s.memUsedBytes,
+            s.memPercent,
+            s.diskTotalBytes,
+            s.diskUsedBytes,
+            s.diskPercent,
+            s.diskReadBytesSec,
+            s.diskWriteBytesSec,
+            s.netRxBytesSec,
+            s.netTxBytesSec,
+            s.processCount
+          );
+        }
+      }
+
+      if (batch.jobs.length > 0) {
+        const stmt = db.prepare(
+          `INSERT INTO nw_job_events
+           (id, project_id, job_name, job_id, queue_name, timestamp, status, duration_ms, attempts, error_message, meta_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        );
+        for (const j of batch.jobs) {
+          stmt.run(
+            j.id,
+            j.projectId,
+            j.jobName,
+            j.jobId,
+            j.queueName,
+            j.timestamp,
+            j.status,
+            j.durationMs ?? null,
+            j.attempts,
+            j.errorMessage ?? null,
+            j.meta ? JSON.stringify(j.meta) : null
           );
         }
       }
@@ -711,6 +776,190 @@ export class SqliteStorageAdapter implements StorageAdapter {
     };
   }
 
+  public async querySystemMetrics(filter: SystemMetricsQuery): Promise<Array<Omit<SystemMetricSnapshot, "kind">>> {
+    const db = this.ensureDb();
+    const limit = Math.min(1000, Math.max(1, filter.limit ?? 120));
+    const conditions: string[] = [];
+    const params: unknown[] = [];
+    buildWhereClause(conditions, params, filter);
+    if (filter.serverId) {
+      conditions.push("server_id = ?");
+      params.push(filter.serverId);
+    }
+    const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+    const rows = db
+      .prepare(
+        `SELECT id, project_id, server_id, timestamp, cpu_percent, load_1m, load_5m, load_15m,
+                mem_total_bytes, mem_used_bytes, mem_percent, disk_total_bytes, disk_used_bytes, disk_percent,
+                disk_read_bytes_sec, disk_write_bytes_sec, net_rx_bytes_sec, net_tx_bytes_sec, process_count
+         FROM nw_system_metrics ${whereSql} ORDER BY timestamp DESC LIMIT ?`
+      )
+      .all(...params, limit);
+
+    return rows.map((r) => ({
+      id: String(r.id),
+      projectId: String(r.project_id),
+      serverId: String(r.server_id),
+      timestamp: Number(r.timestamp),
+      cpuPercent: Number(r.cpu_percent),
+      load1m: Number(r.load_1m),
+      load5m: Number(r.load_5m),
+      load15m: Number(r.load_15m),
+      memTotalBytes: Number(r.mem_total_bytes),
+      memUsedBytes: Number(r.mem_used_bytes),
+      memPercent: Number(r.mem_percent),
+      diskTotalBytes: Number(r.disk_total_bytes),
+      diskUsedBytes: Number(r.disk_used_bytes),
+      diskPercent: Number(r.disk_percent),
+      diskReadBytesSec: Number(r.disk_read_bytes_sec),
+      diskWriteBytesSec: Number(r.disk_write_bytes_sec),
+      netRxBytesSec: Number(r.net_rx_bytes_sec),
+      netTxBytesSec: Number(r.net_tx_bytes_sec),
+      processCount: Number(r.process_count),
+    }));
+  }
+
+  public async queryJobs(filter: JobQuery): Promise<JobSummary> {
+    const db = this.ensureDb();
+    const limit = Math.min(500, Math.max(1, filter.limit ?? 50));
+    const conditions: string[] = [];
+    const params: unknown[] = [];
+    buildWhereClause(conditions, params, filter);
+    if (filter.status) {
+      conditions.push("status = ?");
+      params.push(filter.status);
+    }
+    if (filter.queueName) {
+      conditions.push("queue_name = ?");
+      params.push(filter.queueName);
+    }
+    if (filter.jobName) {
+      conditions.push("job_name = ?");
+      params.push(filter.jobName);
+    }
+    const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+
+    const aggRows = db
+      .prepare(
+        `SELECT status, COUNT(*) AS cnt, AVG(duration_ms) AS avg_dur
+         FROM nw_job_events ${whereSql} GROUP BY status`
+      )
+      .all(...params);
+
+    let pending = 0;
+    let active = 0;
+    let completed = 0;
+    let failed = 0;
+    let avgDurationMs = 0;
+    let durWeight = 0;
+    let durSum = 0;
+
+    for (const r of aggRows) {
+      const cnt = Number(r.cnt ?? 0);
+      const st = String(r.status);
+      if (st === "pending") pending = cnt;
+      if (st === "active") active = cnt;
+      if (st === "completed") completed = cnt;
+      if (st === "failed") failed = cnt;
+      if (r.avg_dur !== null && r.avg_dur !== undefined) {
+        durSum += Number(r.avg_dur) * cnt;
+        durWeight += cnt;
+      }
+    }
+    if (durWeight > 0) {
+      avgDurationMs = Number((durSum / durWeight).toFixed(2));
+    }
+
+    const recentRows = db
+      .prepare(
+        `SELECT id, project_id, job_name, job_id, queue_name, timestamp, status, duration_ms, attempts, error_message, meta_json
+         FROM nw_job_events ${whereSql} ORDER BY timestamp DESC LIMIT ?`
+      )
+      .all(...params, limit);
+
+    return {
+      pending,
+      active,
+      completed,
+      failed,
+      avgDurationMs,
+      recent: recentRows.map((r) => ({
+        id: String(r.id),
+        projectId: String(r.project_id),
+        jobName: String(r.job_name),
+        jobId: String(r.job_id),
+        queueName: String(r.queue_name),
+        timestamp: Number(r.timestamp),
+        status: String(r.status) as JobTelemetryEvent["status"],
+        durationMs: r.duration_ms !== null && r.duration_ms !== undefined ? Number(r.duration_ms) : undefined,
+        attempts: Number(r.attempts),
+        errorMessage: r.error_message ? String(r.error_message) : undefined,
+        meta: r.meta_json ? (JSON.parse(String(r.meta_json)) as Record<string, unknown>) : undefined,
+      })),
+    };
+  }
+
+  public async upsertAlert(alert: AlertRecord): Promise<void> {
+    const db = this.ensureDb();
+    db.prepare(
+      `INSERT INTO nw_alerts
+       (id, project_id, rule_name, severity, metric, value, threshold, message, channels_json, status, fired_at, resolved_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         status = excluded.status,
+         value = excluded.value,
+         message = excluded.message,
+         resolved_at = excluded.resolved_at`
+    ).run(
+      alert.id,
+      alert.projectId,
+      alert.ruleName,
+      alert.severity,
+      alert.metric,
+      alert.value,
+      alert.threshold,
+      alert.message,
+      JSON.stringify(alert.channels),
+      alert.status,
+      alert.firedAt,
+      alert.resolvedAt ?? null
+    );
+  }
+
+  public async queryAlerts(filter: AlertQuery): Promise<AlertRecord[]> {
+    const db = this.ensureDb();
+    const limit = Math.min(500, Math.max(1, filter.limit ?? 100));
+    const conditions: string[] = [];
+    const params: unknown[] = [];
+    buildWhereClause(conditions, params, filter, "fired_at");
+    if (filter.status) {
+      conditions.push("status = ?");
+      params.push(filter.status);
+    }
+    const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+    const rows = db
+      .prepare(
+        `SELECT id, project_id, rule_name, severity, metric, value, threshold, message, channels_json, status, fired_at, resolved_at
+         FROM nw_alerts ${whereSql} ORDER BY fired_at DESC LIMIT ?`
+      )
+      .all(...params, limit);
+
+    return rows.map((r) => ({
+      id: String(r.id),
+      projectId: String(r.project_id),
+      ruleName: String(r.rule_name),
+      severity: String(r.severity) as AlertRecord["severity"],
+      metric: String(r.metric),
+      value: Number(r.value),
+      threshold: Number(r.threshold),
+      message: String(r.message),
+      channels: JSON.parse(String(r.channels_json || "[]")) as string[],
+      status: String(r.status) as AlertRecord["status"],
+      firedAt: Number(r.fired_at),
+      resolvedAt: r.resolved_at !== null && r.resolved_at !== undefined ? Number(r.resolved_at) : undefined,
+    }));
+  }
+
   public async pruneBefore(cutoffEpochMs: number): Promise<{ deletedRows: number }> {
     const db = this.ensureDb();
     let deletedRows = 0;
@@ -724,6 +973,8 @@ export class SqliteStorageAdapter implements StorageAdapter {
         "nw_db_metrics",
         "nw_db_slow_queries",
         "nw_health_snapshots",
+        "nw_system_metrics",
+        "nw_job_events",
       ];
       for (const table of tables) {
         const res = db.prepare(`DELETE FROM ${table} WHERE timestamp < ?`).run(cutoffEpochMs);
@@ -731,6 +982,8 @@ export class SqliteStorageAdapter implements StorageAdapter {
       }
       const grpRes = db.prepare("DELETE FROM nw_error_groups WHERE last_seen_at < ?").run(cutoffEpochMs);
       deletedRows += Number(grpRes.changes);
+      const alertRes = db.prepare("DELETE FROM nw_alerts WHERE fired_at < ? AND status = 'resolved'").run(cutoffEpochMs);
+      deletedRows += Number(alertRes.changes);
       db.exec("COMMIT;");
     } catch (err) {
       db.exec("ROLLBACK;");

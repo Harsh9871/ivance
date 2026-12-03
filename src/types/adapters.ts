@@ -1,11 +1,16 @@
 import type { DatabaseType, LogLevel, StorageType } from "./config.js";
 import type {
+  AlertRecord,
+  AlertStatus,
   AppLogEvent,
   DbMetricSnapshot,
   DbSlowQueryEvent,
   HealthSnapshot,
+  JobStatus,
+  JobTelemetryEvent,
   ProjectRegistration,
   RequestTelemetryEvent,
+  SystemMetricSnapshot,
   TelemetryBatch,
 } from "./events.js";
 
@@ -112,6 +117,29 @@ export interface DbStatsQuery extends PaginationFilter {
   connectionName?: string;
 }
 
+export interface SystemMetricsQuery extends PaginationFilter {
+  serverId?: string;
+}
+
+export interface JobQuery extends PaginationFilter {
+  status?: JobStatus;
+  queueName?: string;
+  jobName?: string;
+}
+
+export interface JobSummary {
+  pending: number;
+  active: number;
+  completed: number;
+  failed: number;
+  avgDurationMs: number;
+  recent: Array<Omit<JobTelemetryEvent, "kind">>;
+}
+
+export interface AlertQuery extends PaginationFilter {
+  status?: AlertStatus;
+}
+
 export interface PaginatedResult<T> {
   items: T[];
   total: number;
@@ -183,6 +211,10 @@ export interface StorageAdapter {
   queryDbMetrics(filter: DbStatsQuery): Promise<Array<Omit<DbMetricSnapshot, "kind">>>;
   queryDbSlowQueries(filter: DbStatsQuery): Promise<Array<Omit<DbSlowQueryEvent, "kind">>>;
   queryLatestHealth(projectId?: string): Promise<Omit<HealthSnapshot, "kind"> | null>;
+  querySystemMetrics(filter: SystemMetricsQuery): Promise<Array<Omit<SystemMetricSnapshot, "kind">>>;
+  queryJobs(filter: JobQuery): Promise<JobSummary>;
+  upsertAlert(alert: AlertRecord): Promise<void>;
+  queryAlerts(filter: AlertQuery): Promise<AlertRecord[]>;
   pruneBefore(cutoffEpochMs: number): Promise<{ deletedRows: number }>;
   close(): Promise<void>;
 }
