@@ -1,6 +1,6 @@
 {
   "name": "nodewatch",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "A lightweight, framework-independent monitoring platform for Node.js.",
   "license": "Apache-2.0",
   "author": "NodeWatch Contributors",
@@ -50,6 +50,7 @@
     "test": "npm run build && node --test test/unit/*.test.mjs test/integration/*.test.mjs",
     "test:unit": "npm run build && node --test test/unit/*.test.mjs",
     "test:integration": "npm run build && node --test test/integration/*.test.mjs",
+    "test:report": "node scripts/verify-release.mjs",
     "benchmark": "npm run build && node benchmarks/overhead.mjs",
     "prepublishOnly": "npm run typecheck && npm test"
   },

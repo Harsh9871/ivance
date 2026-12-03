@@ -32,15 +32,21 @@ export type {
 } from "./types/events.js";
 
 export type {
+  AlertQuery,
+  AnalyticsQuery,
+  AnalyticsSummary,
   DatabaseMonitorAdapter,
   DbConnectionHealth,
   DbMonitorStatsResult,
   DbPoolStats,
   DbSizeAndLocks,
   DbSlowQueryRecord,
+  ErrorEventRecord,
   ErrorGroupRecord,
   ErrorQuery,
   FrameworkAdapter,
+  JobQuery,
+  JobSummary,
   LogQuery,
   MigrationRecord,
   MigrationResult,
@@ -51,6 +57,7 @@ export type {
   RequestMetricsSummary,
   RequestQuery,
   StorageAdapter,
+  SystemMetricsQuery,
 } from "./types/adapters.js";
 
 export { NodeWatchConfigError } from "./config/errors.js";
@@ -92,6 +99,9 @@ export { PostgresMonitorAdapter } from "./adapters/databases/postgres.js";
 export { getMongoCollectionSpecs } from "./storage/schemas/mongodb.js";
 export { getMysqlSchemaSql } from "./storage/schemas/mysql.js";
 export { getPostgresSchemaSql } from "./storage/schemas/postgres.js";
+export { MongoStorageAdapter } from "./storage/mongodb/adapter.js";
+export { MysqlStorageAdapter } from "./storage/mysql/adapter.js";
+export { PostgresStorageAdapter } from "./storage/postgres/adapter.js";
 export { SqliteStorageAdapter } from "./storage/sqlite/adapter.js";
 
 export { NodeWatchClient } from "./sdk.js";
@@ -114,6 +124,9 @@ export const trackQuery = defaultClient.trackQuery.bind(defaultClient);
 export const instrumentDatabase = defaultClient.instrumentDatabase.bind(defaultClient);
 export const recordJob = defaultClient.recordJob.bind(defaultClient);
 export const trackJob = defaultClient.trackJob.bind(defaultClient);
+export const trackVisitor = defaultClient.trackVisitor.bind(defaultClient);
+export const trackEvent = defaultClient.trackEvent.bind(defaultClient);
+export const trackConversion = defaultClient.trackConversion.bind(defaultClient);
 export const getHealth = defaultClient.getHealth.bind(defaultClient);
 export const getDashboardUrl = defaultClient.getDashboardUrl.bind(defaultClient);
 export const getEngine = defaultClient.getEngine.bind(defaultClient);
@@ -139,6 +152,9 @@ const NodeWatch = {
   instrumentDatabase,
   recordJob,
   trackJob,
+  trackVisitor,
+  trackEvent,
+  trackConversion,
   getHealth,
   getDashboardUrl,
   getEngine,

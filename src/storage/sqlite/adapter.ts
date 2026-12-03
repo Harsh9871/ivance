@@ -3,7 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import type {
   AlertQuery,
+  AnalyticsQuery,
+  AnalyticsSummary,
   DbStatsQuery,
+  ErrorEventRecord,
   ErrorGroupRecord,
   ErrorQuery,
   JobQuery,
@@ -20,6 +23,7 @@ import type {
 import type { ResolvedNodeWatchConfig } from "../../types/config.js";
 import type {
   AlertRecord,
+  AnalyticsTelemetryEvent,
   AppLogEvent,
   DbMetricSnapshot,
   DbSlowQueryEvent,
@@ -30,14 +34,9 @@ import type {
   SystemMetricSnapshot,
   TelemetryBatch,
 } from "../../types/events.js";
+import { aggregateAnalyticsEvents, aggregateRequestMetrics } from "../shared/metrics-aggregator.js";
 import { openSqliteConnection, type SqliteConnection } from "./driver.js";
 import { SQLITE_MIGRATIONS } from "./migrations/001_initial.js";
-
-function computePercentile(sortedAsc: number[], p: number): number {
-  if (sortedAsc.length === 0) return 0;
-  const idx = Math.min(sortedAsc.length - 1, Math.max(0, Math.ceil((p / 100) * sortedAsc.length) - 1));
-  return Number((sortedAsc[idx] ?? 0).toFixed(2));
-}
 
 function buildWhereClause(
   conditions: string[],
@@ -186,7 +185,8 @@ export class SqliteStorageAdapter implements StorageAdapter {
       batch.dbSlowQueries.length +
       batch.healthSnapshots.length +
       batch.systemMetrics.length +
-      batch.jobs.length;
+      batch.jobs.length +
+      batch.analytics.length;
 
     if (total === 0) return;
 
@@ -395,6 +395,29 @@ export class SqliteStorageAdapter implements StorageAdapter {
         }
       }
 
+      if (batch.analytics.length > 0) {
+        const stmt = db.prepare(
+          `INSERT INTO nw_analytics_events
+           (id, project_id, visitor_id, session_id, event_type, event_name, path, referrer, value, meta_json, timestamp)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        );
+        for (const a of batch.analytics) {
+          stmt.run(
+            a.id,
+            a.projectId,
+            a.visitorId,
+            a.sessionId,
+            a.eventType,
+            a.eventName,
+            a.path ?? null,
+            a.referrer ?? null,
+            a.value ?? null,
+            a.meta ? JSON.stringify(a.meta) : null,
+            a.timestamp
+          );
+        }
+      }
+
       db.exec("COMMIT;");
     } catch (err) {
       db.exec("ROLLBACK;");
@@ -416,108 +439,22 @@ export class SqliteStorageAdapter implements StorageAdapter {
     const rows = db
       .prepare(
         `SELECT timestamp, method, COALESCE(route, path) AS route_key, status_code, duration_ms, is_slow
-         FROM nw_request_logs ${whereSql} ORDER BY duration_ms ASC`
+         FROM nw_request_logs ${whereSql}`
       )
       .all(...params);
 
-    const totalRequests = rows.length;
-    if (totalRequests === 0) {
-      return {
-        totalRequests: 0,
-        errorRequests: 0,
-        errorRatePercent: 0,
-        slowRequests: 0,
-        avgDurationMs: 0,
-        p95DurationMs: 0,
-        p99DurationMs: 0,
-        rpm: 0,
-        statusBuckets: { "2xx": 0, "3xx": 0, "4xx": 0, "5xx": 0 },
-        topSlowRoutes: [],
-        timeSeries: [],
-      };
-    }
-
-    let errorRequests = 0;
-    let slowRequests = 0;
-    let durationSum = 0;
-    const durations: number[] = [];
-    const statusBuckets: Record<string, number> = { "2xx": 0, "3xx": 0, "4xx": 0, "5xx": 0 };
-    const routeMap = new Map<string, { method: string; route: string; count: number; totalMs: number; maxMs: number }>();
-
-    // 1-minute buckets for time series
-    const bucketSizeMs = 60_000;
-    const seriesMap = new Map<number, { requests: number; errors: number; totalMs: number }>();
-
-    for (const r of rows) {
-      const status = Number(r.status_code);
-      const dur = Number(r.duration_ms);
-      const ts = Number(r.timestamp);
-      const method = String(r.method);
-      const route = String(r.route_key);
-
-      durations.push(dur);
-      durationSum += dur;
-      if (status >= 500) errorRequests++;
-      if (Number(r.is_slow) === 1) slowRequests++;
-
-      const bucketKey = `${Math.floor(status / 100)}xx`;
-      statusBuckets[bucketKey] = (statusBuckets[bucketKey] ?? 0) + 1;
-
-      const rKey = `${method} ${route}`;
-      const existingRoute = routeMap.get(rKey);
-      if (existingRoute) {
-        existingRoute.count++;
-        existingRoute.totalMs += dur;
-        if (dur > existingRoute.maxMs) existingRoute.maxMs = dur;
-      } else {
-        routeMap.set(rKey, { method, route, count: 1, totalMs: dur, maxMs: dur });
-      }
-
-      const tsBucket = Math.floor(ts / bucketSizeMs) * bucketSizeMs;
-      const existingSeries = seriesMap.get(tsBucket);
-      if (existingSeries) {
-        existingSeries.requests++;
-        if (status >= 500) existingSeries.errors++;
-        existingSeries.totalMs += dur;
-      } else {
-        seriesMap.set(tsBucket, { requests: 1, errors: status >= 500 ? 1 : 0, totalMs: dur });
-      }
-    }
-
-    const windowMinutes = Math.max(1, (to - from) / 60_000);
-    const topSlowRoutes = Array.from(routeMap.values())
-      .map((item) => ({
-        method: item.method,
-        route: item.route,
-        count: item.count,
-        avgDurationMs: Number((item.totalMs / item.count).toFixed(2)),
-        maxDurationMs: Number(item.maxMs.toFixed(2)),
-      }))
-      .sort((a, b) => b.avgDurationMs - a.avgDurationMs)
-      .slice(0, 10);
-
-    const timeSeries = Array.from(seriesMap.entries())
-      .sort((a, b) => a[0] - b[0])
-      .map(([bucketTs, val]) => ({
-        bucketTs,
-        requests: val.requests,
-        errors: val.errors,
-        avgDurationMs: Number((val.totalMs / val.requests).toFixed(2)),
-      }));
-
-    return {
-      totalRequests,
-      errorRequests,
-      errorRatePercent: Number(((errorRequests / totalRequests) * 100).toFixed(2)),
-      slowRequests,
-      avgDurationMs: Number((durationSum / totalRequests).toFixed(2)),
-      p95DurationMs: computePercentile(durations, 95),
-      p99DurationMs: computePercentile(durations, 99),
-      rpm: Number((totalRequests / windowMinutes).toFixed(2)),
-      statusBuckets,
-      topSlowRoutes,
-      timeSeries,
-    };
+    return aggregateRequestMetrics(
+      rows.map((r) => ({
+        timestamp: Number(r.timestamp),
+        method: String(r.method),
+        routeKey: String(r.route_key),
+        statusCode: Number(r.status_code),
+        durationMs: Number(r.duration_ms),
+        isSlow: Number(r.is_slow) === 1,
+      })),
+      from,
+      to
+    );
   }
 
   public async queryRequests(filter: RequestQuery): Promise<PaginatedResult<Omit<RequestTelemetryEvent, "kind">>> {
@@ -960,6 +897,67 @@ export class SqliteStorageAdapter implements StorageAdapter {
     }));
   }
 
+  public async queryErrorEvents(groupId: string, limit = 50): Promise<ErrorEventRecord[]> {
+    const db = this.ensureDb();
+    const safeLimit = Math.min(200, Math.max(1, limit));
+    const rows = db
+      .prepare(
+        `SELECT id, group_id, project_id, timestamp, stack_trace, context_json, trace_id
+         FROM nw_error_events WHERE group_id = ? ORDER BY timestamp DESC LIMIT ?`
+      )
+      .all(groupId, safeLimit);
+
+    return rows.map((r) => ({
+      id: String(r.id),
+      groupId: String(r.group_id),
+      projectId: String(r.project_id),
+      timestamp: Number(r.timestamp),
+      stackTrace: r.stack_trace ? String(r.stack_trace) : undefined,
+      context: r.context_json ? (JSON.parse(String(r.context_json)) as Record<string, unknown>) : undefined,
+      traceId: r.trace_id ? String(r.trace_id) : undefined,
+    }));
+  }
+
+  public async updateErrorStatus(groupId: string, status: ErrorGroupRecord["status"]): Promise<boolean> {
+    const db = this.ensureDb();
+    const res = db.prepare("UPDATE nw_error_groups SET status = ? WHERE id = ?").run(status, groupId);
+    return Number(res.changes) > 0;
+  }
+
+  public async queryAnalytics(filter: AnalyticsQuery): Promise<AnalyticsSummary> {
+    const db = this.ensureDb();
+    const conditions: string[] = [];
+    const params: unknown[] = [];
+    buildWhereClause(conditions, params, filter);
+    if (filter.eventName) {
+      conditions.push("event_name = ?");
+      params.push(filter.eventName);
+    }
+    const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+    const rows = db
+      .prepare(
+        `SELECT id, project_id, visitor_id, session_id, event_type, event_name, path, referrer, value, meta_json, timestamp
+         FROM nw_analytics_events ${whereSql} ORDER BY timestamp ASC`
+      )
+      .all(...params);
+
+    const events: Array<Omit<AnalyticsTelemetryEvent, "kind">> = rows.map((r) => ({
+      id: String(r.id),
+      projectId: String(r.project_id),
+      visitorId: String(r.visitor_id),
+      sessionId: String(r.session_id),
+      eventType: String(r.event_type) as AnalyticsTelemetryEvent["eventType"],
+      eventName: String(r.event_name),
+      path: r.path ? String(r.path) : undefined,
+      referrer: r.referrer ? String(r.referrer) : undefined,
+      value: r.value !== null && r.value !== undefined ? Number(r.value) : undefined,
+      meta: r.meta_json ? (JSON.parse(String(r.meta_json)) as Record<string, unknown>) : undefined,
+      timestamp: Number(r.timestamp),
+    }));
+
+    return aggregateAnalyticsEvents(events, filter.funnelSteps ?? [], filter.limit ?? 50);
+  }
+
   public async pruneBefore(cutoffEpochMs: number): Promise<{ deletedRows: number }> {
     const db = this.ensureDb();
     let deletedRows = 0;
@@ -975,6 +973,7 @@ export class SqliteStorageAdapter implements StorageAdapter {
         "nw_health_snapshots",
         "nw_system_metrics",
         "nw_job_events",
+        "nw_analytics_events",
       ];
       for (const table of tables) {
         const res = db.prepare(`DELETE FROM ${table} WHERE timestamp < ?`).run(cutoffEpochMs);

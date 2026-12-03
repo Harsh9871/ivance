@@ -150,6 +150,7 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
     <button data-tab="databases">Databases</button>
     <button data-tab="server">Server</button>
     <button data-tab="jobs">Jobs</button>
+    <button data-tab="analytics">Analytics</button>
     <button data-tab="alerts">Alerts</button>
     <button data-tab="health">System Health</button>
   </nav>
@@ -169,21 +170,37 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
     const BASE = ${JSON.stringify(basePath)};
     let activeTab = "overview";
     let apiKey = sessionStorage.getItem("nw_api_key") || "";
+    let logSearch = "";
+    let logLevel = "";
+    let funnelStepsInput = localStorage.getItem("nw_funnel_steps") || "/landing,signup,purchase";
 
     function esc(s) {
       return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     }
 
-    async function apiGet(path) {
-      const headers = {};
+    async function apiRequest(path, opts) {
+      const headers = Object.assign({}, (opts && opts.headers) || {});
       if (apiKey) headers["x-nodewatch-key"] = apiKey;
-      const res = await fetch(BASE + "/api" + path, { headers });
+      const res = await fetch(BASE + "/api" + path, Object.assign({}, opts, { headers }));
       if (res.status === 401) {
         document.getElementById("authBanner").style.display = "flex";
         throw new Error("Unauthorized");
       }
       document.getElementById("authBanner").style.display = "none";
       return res.json();
+    }
+
+    async function apiGet(path) {
+      return apiRequest(path, { method: "GET" });
+    }
+
+    async function setErrorStatus(groupId, status) {
+      await apiRequest("/errors/" + encodeURIComponent(groupId) + "/status", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      await render();
     }
 
     function fmtBytes(b) {
@@ -272,21 +289,41 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
             }).join("") || '<tr><td colspan="6" style="color:var(--muted)">No requests yet.</td></tr>') +
             '</tbody></table></div>';
         } else if (activeTab === "logs") {
-          const data = await apiGet("/logs" + q + "&limit=100");
-          content.innerHTML = '<div class="panel"><h3>Application Logs (' + (data.total ?? 0) + ')</h3><table><thead><tr><th>Time</th><th>Level</th><th>Message</th><th>Trace</th></tr></thead><tbody>' +
+          const lq = q + "&limit=100" + (logLevel ? "&level=" + encodeURIComponent(logLevel) : "") + (logSearch ? "&search=" + encodeURIComponent(logSearch) : "");
+          const data = await apiGet("/logs" + lq);
+          content.innerHTML =
+            '<div class="panel" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">' +
+              '<input id="logSearchBox" placeholder="Search logs..." value="' + esc(logSearch) + '" style="flex:1;min-width:180px" />' +
+              '<select id="logLevelSel">' +
+                '<option value="">All Levels</option>' +
+                ['debug','info','warn','error','fatal'].map((lvl) => '<option value="' + lvl + '"' + (logLevel === lvl ? ' selected' : '') + '>' + lvl + '</option>').join('') +
+              '</select>' +
+              '<button id="logSearchBtn">Filter</button>' +
+            '</div>' +
+            '<div class="panel"><h3>Application Logs (' + (data.total ?? 0) + ')</h3><table><thead><tr><th>Time</th><th>Level</th><th>Message</th><th>Trace</th></tr></thead><tbody>' +
             ((data.items || []).map((l) => {
               const cls = l.level === "error" || l.level === "fatal" ? "b-err" : l.level === "warn" ? "b-warn" : "b-ok";
               return '<tr><td>' + fmtTime(l.timestamp) + '</td><td><span class="badge ' + cls + '">' + esc(l.level) + '</span></td><td style="white-space:normal">' + esc(l.message) + '</td><td>' + esc(l.traceId || "-") + '</td></tr>';
             }).join("") || '<tr><td colspan="4" style="color:var(--muted)">No logs recorded yet.</td></tr>') +
             '</tbody></table></div>';
+          document.getElementById("logSearchBtn").onclick = () => {
+            logSearch = document.getElementById("logSearchBox").value.trim();
+            logLevel = document.getElementById("logLevelSel").value;
+            void render();
+          };
         } else if (activeTab === "errors") {
           const data = await apiGet("/errors" + q + "&limit=50");
           content.innerHTML = '<div class="panel"><h3>Grouped Errors (' + (data.total ?? 0) + ')</h3>' +
             ((data.items || []).map((e) =>
               '<div style="border-bottom:1px solid var(--border);padding:12px 0">' +
-                '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
-                  '<strong>' + esc(e.name) + ': ' + esc(e.message) + '</strong>' +
-                  '<span class="badge b-err">' + e.occurrenceCount + 'x · Last ' + fmtTime(e.lastSeenAt) + '</span>' +
+                '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center">' +
+                  '<div><strong>' + esc(e.name) + ': ' + esc(e.message) + '</strong> <span class="badge ' + (e.status === "resolved" ? "b-ok" : "b-warn") + '">' + esc(e.status) + '</span></div>' +
+                  '<div style="display:flex;gap:6px;align-items:center">' +
+                    '<span class="badge b-err">' + e.occurrenceCount + 'x · Last ' + fmtTime(e.lastSeenAt) + '</span>' +
+                    '<button onclick="setErrorStatus(\'' + esc(e.id) + '\', \'resolved\')">Resolve</button>' +
+                    '<button onclick="setErrorStatus(\'' + esc(e.id) + '\', \'ignored\')">Ignore</button>' +
+                    '<button onclick="setErrorStatus(\'' + esc(e.id) + '\', \'open\')">Reopen</button>' +
+                  '</div>' +
                 '</div>' +
                 (e.latestStackTrace ? '<pre>' + esc(e.latestStackTrace) + '</pre>' : '') +
               '</div>'
@@ -333,6 +370,38 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
               return '<tr><td>' + fmtTime(j.timestamp) + '</td><td>' + esc(j.queueName) + '</td><td>' + esc(j.jobName) + '</td><td><span class="badge ' + cls + '">' + esc(j.status) + '</span></td><td>' + j.attempts + '</td><td>' + (j.durationMs ?? "-") + ' ms</td></tr>';
             }).join("") || '<tr><td colspan="6" style="color:var(--muted)">No jobs recorded yet.</td></tr>') +
             '</tbody></table></div>';
+        } else if (activeTab === "analytics") {
+          const data = await apiGet("/analytics" + q + "&steps=" + encodeURIComponent(funnelStepsInput));
+          content.innerHTML =
+            '<div class="grid">' +
+              '<div class="card"><div class="card-label">Unique Visitors</div><div class="card-val">' + (data.uniqueVisitors ?? 0) + '</div></div>' +
+              '<div class="card"><div class="card-label">Sessions</div><div class="card-val">' + (data.uniqueSessions ?? 0) + '</div><div class="card-sub">' + (data.pageviews ?? 0) + ' pageviews</div></div>' +
+              '<div class="card"><div class="card-label">Conversions</div><div class="card-val">' + (data.conversions ?? 0) + '</div><div class="card-sub">' + (data.conversionRatePercent ?? 0) + '% session rate</div></div>' +
+              '<div class="card"><div class="card-label">Custom Events</div><div class="card-val">' + (data.customEvents ?? 0) + '</div></div>' +
+            '</div>' +
+            '<div class="panel">' +
+              '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px">' +
+                '<h3 style="margin:0">Conversion Funnel</h3>' +
+                '<input id="funnelInput" value="' + esc(funnelStepsInput) + '" style="flex:1;min-width:220px" placeholder="step1,step2,step3" />' +
+                '<button id="funnelApplyBtn">Apply Steps</button>' +
+              '</div>' +
+              ((data.funnel || []).map((f) =>
+                '<div style="margin:8px 0">' +
+                  '<div style="display:flex;justify-content:space-between;font-size:13px"><span>' + esc(f.step) + '</span><span>' + f.sessions + ' sessions (' + f.conversionPercent + '%)</span></div>' +
+                  '<div style="background:var(--surface-2);height:10px;border-radius:6px;overflow:hidden;margin-top:4px"><div style="background:var(--accent);height:100%;width:' + f.conversionPercent + '%"></div></div>' +
+                '</div>'
+              ).join("") || '<div style="color:var(--muted)">No funnel steps configured.</div>') +
+            '</div>' +
+            '<div class="panel"><h3>Top Events</h3><table><thead><tr><th>Event</th><th>Type</th><th>Count</th><th>Total Value</th></tr></thead><tbody>' +
+            ((data.topEvents || []).map((ev) =>
+              '<tr><td>' + esc(ev.eventName) + '</td><td>' + esc(ev.eventType) + '</td><td>' + ev.count + '</td><td>' + ev.totalValue + '</td></tr>'
+            ).join("") || '<tr><td colspan="4" style="color:var(--muted)">No analytics events yet.</td></tr>') +
+            '</tbody></table></div>';
+          document.getElementById("funnelApplyBtn").onclick = () => {
+            funnelStepsInput = document.getElementById("funnelInput").value.trim();
+            localStorage.setItem("nw_funnel_steps", funnelStepsInput);
+            void render();
+          };
         } else if (activeTab === "alerts") {
           const data = await apiGet("/alerts" + q);
           content.innerHTML = '<div class="panel"><h3>Alerts History</h3><table><thead><tr><th>Fired</th><th>Rule</th><th>Severity</th><th>Metric</th><th>Status</th><th>Message</th></tr></thead><tbody>' +

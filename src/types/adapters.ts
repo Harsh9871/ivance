@@ -2,6 +2,7 @@ import type { DatabaseType, LogLevel, StorageType } from "./config.js";
 import type {
   AlertRecord,
   AlertStatus,
+  AnalyticsTelemetryEvent,
   AppLogEvent,
   DbMetricSnapshot,
   DbSlowQueryEvent,
@@ -140,6 +141,33 @@ export interface AlertQuery extends PaginationFilter {
   status?: AlertStatus;
 }
 
+export interface AnalyticsQuery extends PaginationFilter {
+  funnelSteps?: string[];
+  eventName?: string;
+}
+
+export interface AnalyticsSummary {
+  uniqueVisitors: number;
+  uniqueSessions: number;
+  pageviews: number;
+  customEvents: number;
+  conversions: number;
+  conversionRatePercent: number;
+  topEvents: Array<{ eventName: string; eventType: string; count: number; totalValue: number }>;
+  funnel: Array<{ step: string; sessions: number; conversionPercent: number }>;
+  recent: Array<Omit<AnalyticsTelemetryEvent, "kind">>;
+}
+
+export interface ErrorEventRecord {
+  id: string;
+  groupId: string;
+  projectId: string;
+  timestamp: number;
+  stackTrace?: string;
+  context?: Record<string, unknown>;
+  traceId?: string;
+}
+
 export interface PaginatedResult<T> {
   items: T[];
   total: number;
@@ -208,6 +236,8 @@ export interface StorageAdapter {
   queryRequests(filter: RequestQuery): Promise<PaginatedResult<Omit<RequestTelemetryEvent, "kind">>>;
   queryLogs(filter: LogQuery): Promise<PaginatedResult<Omit<AppLogEvent, "kind">>>;
   queryErrors(filter: ErrorQuery): Promise<PaginatedResult<ErrorGroupRecord>>;
+  queryErrorEvents(groupId: string, limit?: number): Promise<ErrorEventRecord[]>;
+  updateErrorStatus(groupId: string, status: ErrorGroupRecord["status"]): Promise<boolean>;
   queryDbMetrics(filter: DbStatsQuery): Promise<Array<Omit<DbMetricSnapshot, "kind">>>;
   queryDbSlowQueries(filter: DbStatsQuery): Promise<Array<Omit<DbSlowQueryEvent, "kind">>>;
   queryLatestHealth(projectId?: string): Promise<Omit<HealthSnapshot, "kind"> | null>;
@@ -215,6 +245,7 @@ export interface StorageAdapter {
   queryJobs(filter: JobQuery): Promise<JobSummary>;
   upsertAlert(alert: AlertRecord): Promise<void>;
   queryAlerts(filter: AlertQuery): Promise<AlertRecord[]>;
+  queryAnalytics(filter: AnalyticsQuery): Promise<AnalyticsSummary>;
   pruneBefore(cutoffEpochMs: number): Promise<{ deletedRows: number }>;
   close(): Promise<void>;
 }

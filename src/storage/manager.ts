@@ -1,5 +1,8 @@
 import type { StorageAdapter } from "../types/adapters.js";
 import type { ResolvedNodeWatchConfig } from "../types/config.js";
+import { MongoStorageAdapter } from "./mongodb/adapter.js";
+import { MysqlStorageAdapter } from "./mysql/adapter.js";
+import { PostgresStorageAdapter } from "./postgres/adapter.js";
 import { SqliteStorageAdapter } from "./sqlite/adapter.js";
 
 export function createStorageAdapter(config: ResolvedNodeWatchConfig): StorageAdapter {
@@ -7,12 +10,10 @@ export function createStorageAdapter(config: ResolvedNodeWatchConfig): StorageAd
     case "sqlite":
       return new SqliteStorageAdapter(config);
     case "postgres":
+      return new PostgresStorageAdapter(config);
     case "mysql":
+      return new MysqlStorageAdapter(config);
     case "mongodb":
-      throw new Error(
-        `[NodeWatch Storage] External storage adapter "${config.storage.type}" schema definitions are included, ` +
-          `and live Mode 2 external storage adapters are scheduled for V3 per the roadmap. ` +
-          `Use default SQLite storage ("sqlite") in V1.`
-      );
+      return new MongoStorageAdapter(config);
   }
 }
