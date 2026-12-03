@@ -4,6 +4,15 @@ All notable changes to **NodeWatch** are documented in this file.
 
 The format follows [Semantic Versioning](https://semver.org/).
 
+## [4.0.0] - 2026-12-03
+
+### Added (V4 — Ecosystem)
+- **Plugin Architecture**: Added `NodeWatch.use(plugin)` (`PluginManager`) supporting `onInit`, `onEvent` (enrich/filter), `onBeforeFlush`, and `onShutdown` lifecycle hooks.
+- **Custom Metrics**: Added `NodeWatch.increment()`, `NodeWatch.gauge()`, and `NodeWatch.histogram()` backed by `nw_custom_metrics` (migration `004_v4_ecosystem`) and `GET /api/custom-metrics`.
+- **Security Monitoring**: Added `recordFailedLogin()`, `recordRateLimit()`, `recordAuditEvent()`, `recordSecurityEvent()`, optional `detectSuspiciousRequests` HTTP inspection, and `GET /api/security`.
+- **NestJS & External Webhooks**: Added `NodeWatch.nestjsMiddleware()`, `NodeWatch.nestjsInterceptor()`, and `sendWebhookAlert` channel for Slack/Discord/custom incident webhooks.
+- **Dashboard Upgrades**: Added **Custom Metrics** and **Security** dashboard tabs.
+
 ## [3.0.0] - 2026-12-03
 
 ### Added (V3 — Analytics, Multi-Project & External Storage)
