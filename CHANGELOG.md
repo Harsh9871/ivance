@@ -4,6 +4,15 @@ All notable changes to **NodeWatch** are documented in this file.
 
 The format follows [Semantic Versioning](https://semver.org/).
 
+## [3.0.0] - 2026-12-03
+
+### Added (V3 — Analytics, Multi-Project & External Storage)
+- **Analytics & Funnels**: Added `NodeWatch.trackVisitor()`, `NodeWatch.trackEvent()`, and `NodeWatch.trackConversion()` with `nw_analytics_events` (migration `003_v3_analytics`) and sequential conversion funnel evaluation.
+- **Live Mode 2 External Storage**: Implemented `PostgresStorageAdapter`, `MysqlStorageAdapter`, and `MongoStorageAdapter` with automatic schema initialization, versioned migrations, `autoMigrate: false` verification, and shared aggregation logic.
+- **Searchable Logs & Error Lifecycle**: Added full-text log search/level filtering, `GET /api/errors/:id` occurrence history, and `POST /api/errors/:id/status` (`open` / `resolved` / `ignored`).
+- **Multi-Project Ingestion**: Added authenticated `POST /api/ingest/telemetry` for shipping logs and analytics from multiple Node.js services into a central dashboard.
+- **Automated Verification Log**: Added `npm run test:report` (`scripts/verify-release.mjs`) generating `docs/VERIFICATION.md`.
+
 ## [2.0.0] - 2026-12-03
 
 ### Added (V2 — Infrastructure)
