@@ -50,6 +50,7 @@
     "test": "npm run build && node --test test/unit/*.test.mjs test/integration/*.test.mjs",
     "test:unit": "npm run build && node --test test/unit/*.test.mjs",
     "test:integration": "npm run build && node --test test/integration/*.test.mjs",
+    "test:report": "node scripts/verify-release.mjs",
     "benchmark": "npm run build && node benchmarks/overhead.mjs",
     "prepublishOnly": "npm run typecheck && npm test"
   },
