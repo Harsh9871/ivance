@@ -46,11 +46,14 @@ test("builtin mode mounts dashboard UI with watermark and authenticated APIs on 
       await fetch(`${baseUrl}/hello`);
       await nw.flush();
 
-      // Dashboard HTML shell
+      // Dashboard HTML shell + verify embedded JS parses cleanly
       const htmlRes = await fetch(`${baseUrl}/_nodewatch`);
       assert.equal(htmlRes.status, 200);
       const html = await htmlRes.text();
       assert.match(html, /powered by node watch -Raithatha Harsh/);
+      const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
+      assert.ok(scriptMatch && scriptMatch[1], "Expected inline dashboard <script>");
+      new Function(scriptMatch[1]);
 
       // Unauthenticated API request rejected
       const unauth = await fetch(`${baseUrl}/_nodewatch/api/overview`);

@@ -322,9 +322,9 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
                   '<div><strong>' + esc(e.name) + ': ' + esc(e.message) + '</strong> <span class="badge ' + (e.status === "resolved" ? "b-ok" : "b-warn") + '">' + esc(e.status) + '</span></div>' +
                   '<div style="display:flex;gap:6px;align-items:center">' +
                     '<span class="badge b-err">' + e.occurrenceCount + 'x · Last ' + fmtTime(e.lastSeenAt) + '</span>' +
-                    '<button onclick="setErrorStatus(\'' + esc(e.id) + '\', \'resolved\')">Resolve</button>' +
-                    '<button onclick="setErrorStatus(\'' + esc(e.id) + '\', \'ignored\')">Ignore</button>' +
-                    '<button onclick="setErrorStatus(\'' + esc(e.id) + '\', \'open\')">Reopen</button>' +
+                    '<button data-err-id="' + esc(e.id) + '" data-err-status="resolved">Resolve</button>' +
+                    '<button data-err-id="' + esc(e.id) + '" data-err-status="ignored">Ignore</button>' +
+                    '<button data-err-id="' + esc(e.id) + '" data-err-status="open">Reopen</button>' +
                   '</div>' +
                 '</div>' +
                 (e.latestStackTrace ? '<pre>' + esc(e.latestStackTrace) + '</pre>' : '') +
@@ -446,6 +446,12 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
         }
       }
     }
+
+    document.getElementById("content").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-err-id]");
+      if (!btn) return;
+      void setErrorStatus(btn.dataset.errId, btn.dataset.errStatus);
+    });
 
     document.getElementById("tabs").addEventListener("click", (e) => {
       const btn = e.target.closest("button[data-tab]");

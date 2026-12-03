@@ -2,7 +2,7 @@
 
 **A lightweight, framework-independent monitoring platform for Node.js.**
 
-NodeWatch is a single-install npm package (`npm install nodewatch`) for monitoring application performance, structured logs, grouped errors, database health, and process health—with **zero mandatory Docker, Redis, Prometheus, or Grafana** and **zero mandatory runtime npm dependencies**.
+NodeWatch is a single-install npm package (`npm install @harshraithatha/nodewatch`) for monitoring application performance, structured logs, grouped errors, database health, and process health—with **zero mandatory Docker, Redis, Prometheus, or Grafana** and **zero mandatory runtime npm dependencies**.
 
 ## Features (V1 – V4)
 
@@ -20,7 +20,7 @@ NodeWatch is a single-install npm package (`npm install nodewatch`) for monitori
 ## Installation
 
 ```bash
-npm install nodewatch
+npm install @harshraithatha/nodewatch
 ```
 
 **Requirements**: Node.js `>= 20.11.0` (Node.js `>= 22.5.0` / `24 LTS` recommended for zero-dependency `node:sqlite` and native TypeScript config loading).
@@ -31,7 +31,7 @@ npm install nodewatch
 
 ```javascript
 const express = require("express");
-const NodeWatch = require("nodewatch");
+const NodeWatch = require("@harshraithatha/nodewatch");
 
 NodeWatch.init();
 
@@ -53,7 +53,7 @@ Visit `http://localhost:3000/_nodewatch` to open the built-in dashboard.
 
 ```typescript
 import Fastify from "fastify";
-import NodeWatch from "nodewatch";
+import NodeWatch from "@harshraithatha/nodewatch";
 
 const app = Fastify();
 await NodeWatch.init();
@@ -67,7 +67,7 @@ await app.listen({ port: 3000 });
 
 ```typescript
 import { Hono } from "hono";
-import NodeWatch from "nodewatch";
+import NodeWatch from "@harshraithatha/nodewatch";
 
 await NodeWatch.init();
 
@@ -78,7 +78,7 @@ app.use("*", NodeWatch.hono());
 ## Configuration (`nodewatch.config.ts` / `nodewatch.config.js`)
 
 ```typescript
-import { defineConfig } from "nodewatch";
+import { defineConfig } from "@harshraithatha/nodewatch";
 
 export default defineConfig({
   app: {

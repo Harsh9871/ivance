@@ -1,6 +1,9 @@
 {
-  "name": "nodewatch",
-  "version": "4.0.0",
+  "name": "@harshraithatha/nodewatch",
+  "version": "4.0.1",
+  "publishConfig": {
+    "access": "public"
+  },
   "description": "A lightweight, framework-independent monitoring platform for Node.js.",
   "license": "Apache-2.0",
   "author": "NodeWatch Contributors",
