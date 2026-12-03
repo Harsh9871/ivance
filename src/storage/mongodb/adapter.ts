@@ -4,6 +4,8 @@ import type {
   AlertQuery,
   AnalyticsQuery,
   AnalyticsSummary,
+  CustomMetricsQuery,
+  CustomMetricsSummary,
   DbStatsQuery,
   ErrorEventRecord,
   ErrorGroupRecord,
@@ -16,6 +18,7 @@ import type {
   PaginationFilter,
   RequestMetricsSummary,
   RequestQuery,
+  SecurityEventsQuery,
   StorageAdapter,
   SystemMetricsQuery,
 } from "../../types/adapters.js";
@@ -24,17 +27,19 @@ import type {
   AlertRecord,
   AnalyticsTelemetryEvent,
   AppLogEvent,
+  CustomMetricEvent,
   DbMetricSnapshot,
   DbSlowQueryEvent,
   HealthSnapshot,
   JobTelemetryEvent,
   ProjectRegistration,
   RequestTelemetryEvent,
+  SecurityTelemetryEvent,
   SystemMetricSnapshot,
   TelemetryBatch,
 } from "../../types/events.js";
 import { getMongoCollectionSpecs } from "../schemas/mongodb.js";
-import { aggregateAnalyticsEvents, aggregateRequestMetrics } from "../shared/metrics-aggregator.js";
+import { aggregateAnalyticsEvents, aggregateCustomMetrics, aggregateRequestMetrics } from "../shared/metrics-aggregator.js";
 
 export interface MongoCursorLike {
   sort(s: Record<string, 1 | -1>): MongoCursorLike;
@@ -162,6 +167,7 @@ export class MongoStorageAdapter implements StorageAdapter {
       { version: 1, name: "001_initial_schema" },
       { version: 2, name: "002_v2_infrastructure" },
       { version: 3, name: "003_v3_analytics" },
+      { version: 4, name: "004_v4_ecosystem" },
     ];
     let currentVersion = Math.max(0, ...seen);
     for (const m of migrations) {
@@ -285,6 +291,16 @@ export class MongoStorageAdapter implements StorageAdapter {
     if (batch.analytics.length > 0) {
       await this.col("analytics_events").insertMany(
         batch.analytics.map((a) => ({ ...a, kind: undefined, expiresAt: withExpiry(a.timestamp) }))
+      );
+    }
+    if (batch.customMetrics?.length > 0) {
+      await this.col("custom_metrics").insertMany(
+        batch.customMetrics.map((m) => ({ ...m, kind: undefined, expiresAt: withExpiry(m.timestamp) }))
+      );
+    }
+    if (batch.securityEvents?.length > 0) {
+      await this.col("security_events").insertMany(
+        batch.securityEvents.map((s) => ({ ...s, kind: undefined, expiresAt: withExpiry(s.timestamp) }))
       );
     }
   }
@@ -469,6 +485,25 @@ export class MongoStorageAdapter implements StorageAdapter {
     );
   }
 
+  public async queryCustomMetrics(filter: CustomMetricsQuery): Promise<CustomMetricsSummary> {
+    const q = buildMongoFilter(filter);
+    if (filter.name) q.name = filter.name;
+    if (filter.metricType) q.metricType = filter.metricType;
+    const docs = await this.col("custom_metrics").find(q).sort({ timestamp: 1 }).toArray();
+    return aggregateCustomMetrics(
+      docs as unknown as Array<Omit<CustomMetricEvent, "kind">>,
+      filter.limit ?? 100
+    );
+  }
+
+  public async querySecurityEvents(filter: SecurityEventsQuery): Promise<Array<Omit<SecurityTelemetryEvent, "kind">>> {
+    const limit = Math.min(500, Math.max(1, filter.limit ?? 100));
+    const q = buildMongoFilter(filter);
+    if (filter.eventType) q.eventType = filter.eventType;
+    const docs = await this.col("security_events").find(q).sort({ timestamp: -1 }).limit(limit).toArray();
+    return docs as unknown as Array<Omit<SecurityTelemetryEvent, "kind">>;
+  }
+
   public async pruneBefore(cutoffEpochMs: number): Promise<{ deletedRows: number }> {
     let deletedRows = 0;
     const cols = [
@@ -481,6 +516,8 @@ export class MongoStorageAdapter implements StorageAdapter {
       "system_metrics",
       "job_events",
       "analytics_events",
+      "custom_metrics",
+      "security_events",
     ];
     for (const c of cols) {
       const r = await this.col(c).deleteMany({ timestamp: { $lt: cutoffEpochMs } });

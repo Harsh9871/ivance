@@ -184,5 +184,29 @@ CREATE TABLE IF NOT EXISTS ${prefix}analytics_events (
 );
 CREATE INDEX IF NOT EXISTS idx_${prefix}an_proj_ts ON ${prefix}analytics_events (project_id, timestamp DESC);
 CREATE INDEX IF NOT EXISTS idx_${prefix}an_proj_name_ts ON ${prefix}analytics_events (project_id, event_name, timestamp DESC);
+
+CREATE TABLE IF NOT EXISTS ${prefix}custom_metrics (
+  id VARCHAR(64) PRIMARY KEY,
+  project_id VARCHAR(64) NOT NULL REFERENCES ${prefix}projects(id) ON DELETE CASCADE,
+  name VARCHAR(128) NOT NULL,
+  metric_type VARCHAR(24) NOT NULL,
+  value DOUBLE PRECISION NOT NULL,
+  tags_json JSONB,
+  timestamp BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_${prefix}cm_proj_name_ts ON ${prefix}custom_metrics (project_id, name, timestamp DESC);
+
+CREATE TABLE IF NOT EXISTS ${prefix}security_events (
+  id VARCHAR(64) PRIMARY KEY,
+  project_id VARCHAR(64) NOT NULL REFERENCES ${prefix}projects(id) ON DELETE CASCADE,
+  event_type VARCHAR(32) NOT NULL,
+  severity VARCHAR(16) NOT NULL,
+  actor VARCHAR(255),
+  ip_hash VARCHAR(64),
+  path TEXT,
+  details_json JSONB,
+  timestamp BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_${prefix}sec_proj_ts ON ${prefix}security_events (project_id, timestamp DESC);
 `.trim();
 }

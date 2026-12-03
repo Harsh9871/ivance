@@ -4,7 +4,14 @@ import type { HealthCollector } from "../collectors/health-collector.js";
 import { sanitizeConfigForDisplay } from "../config/env.js";
 import type { NodeWatchEngine } from "../core/engine.js";
 import { renderDashboardHtml } from "../dashboard/ui.js";
-import type { AlertStatus, AnalyticsEventType, JobStatus, SystemMetricSnapshot } from "../types/events.js";
+import type {
+  AlertStatus,
+  AnalyticsEventType,
+  CustomMetricType,
+  JobStatus,
+  SecurityEventType,
+  SystemMetricSnapshot,
+} from "../types/events.js";
 import type { LogLevel } from "../types/config.js";
 import { isAuthorizedRequest } from "./auth.js";
 
@@ -225,6 +232,31 @@ export function createDashboardRouter(
           eventName: sp.get("eventName") || undefined,
         });
         return jsonResponse(200, analytics);
+      }
+
+      if (apiPath === "/custom-metrics") {
+        const metricType = sp.get("type") as CustomMetricType | null;
+        const metrics = await engine.storage.queryCustomMetrics({
+          projectId,
+          from,
+          to,
+          limit,
+          name: sp.get("name") || undefined,
+          metricType: metricType || undefined,
+        });
+        return jsonResponse(200, metrics);
+      }
+
+      if (apiPath === "/security") {
+        const eventType = sp.get("eventType") as SecurityEventType | null;
+        const events = await engine.storage.querySecurityEvents({
+          projectId,
+          from,
+          to,
+          limit,
+          eventType: eventType || undefined,
+        });
+        return jsonResponse(200, { events });
       }
 
       if (apiPath === "/databases") {

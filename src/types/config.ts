@@ -50,6 +50,7 @@ export interface MonitoringModulesConfig {
   server?: boolean;
   analytics?: boolean;
   jobs?: boolean;
+  security?: boolean;
 }
 
 export interface StorageConfig {
@@ -86,6 +87,7 @@ export interface SecurityConfig {
   redactBodyFields?: string[];
   redactQueryParams?: string[];
   captureIpHash?: boolean;
+  detectSuspiciousRequests?: boolean;
 }
 
 export interface ServerMonitoringConfig {
@@ -125,6 +127,12 @@ export interface EmailAlertConfig {
   to: string | string[];
 }
 
+export interface WebhookAlertConfig {
+  enabled?: boolean;
+  url: string;
+  headers?: Record<string, string>;
+}
+
 export interface AlertsConfig {
   enabled?: boolean;
   evaluationIntervalMs?: number;
@@ -132,6 +140,7 @@ export interface AlertsConfig {
   thresholds?: AlertThresholdsConfig;
   telegram?: TelegramAlertConfig;
   email?: EmailAlertConfig;
+  webhook?: WebhookAlertConfig;
 }
 
 export interface NodeWatchConfig {
@@ -190,6 +199,7 @@ export interface ResolvedNodeWatchConfig {
     thresholds: Required<AlertThresholdsConfig>;
     telegram?: TelegramAlertConfig;
     email?: EmailAlertConfig;
+    webhook?: WebhookAlertConfig;
   };
   storage: {
     type: StorageType;

@@ -4,6 +4,8 @@ import type {
   AlertStatus,
   AnalyticsTelemetryEvent,
   AppLogEvent,
+  CustomMetricEvent,
+  CustomMetricType,
   DbMetricSnapshot,
   DbSlowQueryEvent,
   HealthSnapshot,
@@ -11,6 +13,8 @@ import type {
   JobTelemetryEvent,
   ProjectRegistration,
   RequestTelemetryEvent,
+  SecurityEventType,
+  SecurityTelemetryEvent,
   SystemMetricSnapshot,
   TelemetryBatch,
 } from "./events.js";
@@ -168,6 +172,31 @@ export interface ErrorEventRecord {
   traceId?: string;
 }
 
+export interface CustomMetricsQuery extends PaginationFilter {
+  name?: string;
+  metricType?: CustomMetricType;
+}
+
+export interface CustomMetricAggregation {
+  name: string;
+  metricType: CustomMetricType;
+  count: number;
+  sum: number;
+  latest: number;
+  min: number;
+  max: number;
+  avg: number;
+}
+
+export interface CustomMetricsSummary {
+  series: CustomMetricAggregation[];
+  recent: Array<Omit<CustomMetricEvent, "kind">>;
+}
+
+export interface SecurityEventsQuery extends PaginationFilter {
+  eventType?: SecurityEventType;
+}
+
 export interface PaginatedResult<T> {
   items: T[];
   total: number;
@@ -246,6 +275,8 @@ export interface StorageAdapter {
   upsertAlert(alert: AlertRecord): Promise<void>;
   queryAlerts(filter: AlertQuery): Promise<AlertRecord[]>;
   queryAnalytics(filter: AnalyticsQuery): Promise<AnalyticsSummary>;
+  queryCustomMetrics(filter: CustomMetricsQuery): Promise<CustomMetricsSummary>;
+  querySecurityEvents(filter: SecurityEventsQuery): Promise<Array<Omit<SecurityTelemetryEvent, "kind">>>;
   pruneBefore(cutoffEpochMs: number): Promise<{ deletedRows: number }>;
   close(): Promise<void>;
 }

@@ -5,6 +5,8 @@ import type {
   AlertQuery,
   AnalyticsQuery,
   AnalyticsSummary,
+  CustomMetricsQuery,
+  CustomMetricsSummary,
   DbStatsQuery,
   ErrorEventRecord,
   ErrorGroupRecord,
@@ -17,6 +19,7 @@ import type {
   PaginationFilter,
   RequestMetricsSummary,
   RequestQuery,
+  SecurityEventsQuery,
   StorageAdapter,
   SystemMetricsQuery,
 } from "../../types/adapters.js";
@@ -31,10 +34,12 @@ import type {
   JobTelemetryEvent,
   ProjectRegistration,
   RequestTelemetryEvent,
+  SecurityTelemetryEvent,
   SystemMetricSnapshot,
   TelemetryBatch,
 } from "../../types/events.js";
-import { aggregateAnalyticsEvents, aggregateRequestMetrics } from "../shared/metrics-aggregator.js";
+import { aggregateAnalyticsEvents, aggregateCustomMetrics, aggregateRequestMetrics } from "../shared/metrics-aggregator.js";
+import { mapCustomMetricRow, mapSecurityEventRow } from "../shared/sql-helpers.js";
 import { openSqliteConnection, type SqliteConnection } from "./driver.js";
 import { SQLITE_MIGRATIONS } from "./migrations/001_initial.js";
 
@@ -186,7 +191,9 @@ export class SqliteStorageAdapter implements StorageAdapter {
       batch.healthSnapshots.length +
       batch.systemMetrics.length +
       batch.jobs.length +
-      batch.analytics.length;
+      batch.analytics.length +
+      batch.customMetrics.length +
+      batch.securityEvents.length;
 
     if (total === 0) return;
 
@@ -414,6 +421,44 @@ export class SqliteStorageAdapter implements StorageAdapter {
             a.value ?? null,
             a.meta ? JSON.stringify(a.meta) : null,
             a.timestamp
+          );
+        }
+      }
+
+      if (batch.customMetrics.length > 0) {
+        const stmt = db.prepare(
+          `INSERT INTO nw_custom_metrics (id, project_id, name, metric_type, value, tags_json, timestamp)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`
+        );
+        for (const m of batch.customMetrics) {
+          stmt.run(
+            m.id,
+            m.projectId,
+            m.name,
+            m.metricType,
+            m.value,
+            m.tags ? JSON.stringify(m.tags) : null,
+            m.timestamp
+          );
+        }
+      }
+
+      if (batch.securityEvents.length > 0) {
+        const stmt = db.prepare(
+          `INSERT INTO nw_security_events (id, project_id, event_type, severity, actor, ip_hash, path, details_json, timestamp)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        );
+        for (const s of batch.securityEvents) {
+          stmt.run(
+            s.id,
+            s.projectId,
+            s.eventType,
+            s.severity,
+            s.actor ?? null,
+            s.ipHash ?? null,
+            s.path ?? null,
+            s.details ? JSON.stringify(s.details) : null,
+            s.timestamp
           );
         }
       }
@@ -958,6 +1003,49 @@ export class SqliteStorageAdapter implements StorageAdapter {
     return aggregateAnalyticsEvents(events, filter.funnelSteps ?? [], filter.limit ?? 50);
   }
 
+  public async queryCustomMetrics(filter: CustomMetricsQuery): Promise<CustomMetricsSummary> {
+    const db = this.ensureDb();
+    const conditions: string[] = [];
+    const params: unknown[] = [];
+    buildWhereClause(conditions, params, filter);
+    if (filter.name) {
+      conditions.push("name = ?");
+      params.push(filter.name);
+    }
+    if (filter.metricType) {
+      conditions.push("metric_type = ?");
+      params.push(filter.metricType);
+    }
+    const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+    const rows = db
+      .prepare(
+        `SELECT id, project_id, name, metric_type, value, tags_json, timestamp
+         FROM nw_custom_metrics ${whereSql} ORDER BY timestamp ASC`
+      )
+      .all(...params);
+    return aggregateCustomMetrics(rows.map(mapCustomMetricRow), filter.limit ?? 100);
+  }
+
+  public async querySecurityEvents(filter: SecurityEventsQuery): Promise<Array<Omit<SecurityTelemetryEvent, "kind">>> {
+    const db = this.ensureDb();
+    const limit = Math.min(500, Math.max(1, filter.limit ?? 100));
+    const conditions: string[] = [];
+    const params: unknown[] = [];
+    buildWhereClause(conditions, params, filter);
+    if (filter.eventType) {
+      conditions.push("event_type = ?");
+      params.push(filter.eventType);
+    }
+    const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+    const rows = db
+      .prepare(
+        `SELECT id, project_id, event_type, severity, actor, ip_hash, path, details_json, timestamp
+         FROM nw_security_events ${whereSql} ORDER BY timestamp DESC LIMIT ?`
+      )
+      .all(...params, limit);
+    return rows.map(mapSecurityEventRow);
+  }
+
   public async pruneBefore(cutoffEpochMs: number): Promise<{ deletedRows: number }> {
     const db = this.ensureDb();
     let deletedRows = 0;
@@ -974,6 +1062,8 @@ export class SqliteStorageAdapter implements StorageAdapter {
         "nw_system_metrics",
         "nw_job_events",
         "nw_analytics_events",
+        "nw_custom_metrics",
+        "nw_security_events",
       ];
       for (const table of tables) {
         const res = db.prepare(`DELETE FROM ${table} WHERE timestamp < ?`).run(cutoffEpochMs);

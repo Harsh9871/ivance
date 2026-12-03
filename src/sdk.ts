@@ -11,6 +11,7 @@ import {
 } from "./adapters/frameworks/express.js";
 import { createFastifyPlugin, type FastifyPlugin } from "./adapters/frameworks/fastify.js";
 import { createHonoMiddleware, type HonoMiddleware } from "./adapters/frameworks/hono.js";
+import { createNestInterceptor, createNestMiddleware } from "./adapters/frameworks/nestjs.js";
 import {
   createKoaMiddleware,
   createNodeHttpHandler,
@@ -23,6 +24,7 @@ import { HealthCollector, type LiveHealthReport } from "./collectors/health-coll
 import { recordJobEvent, type RecordJobInput, trackJobExecution, type TrackJobOptions } from "./collectors/job-collector.js";
 import { SystemCollector } from "./collectors/system-collector.js";
 import { NodeWatchEngine } from "./core/engine.js";
+import type { NodeWatchPlugin } from "./plugins/manager.js";
 import type { InitOptions, LogLevel } from "./types/config.js";
 
 export class NodeWatchClient {
@@ -34,6 +36,7 @@ export class NodeWatchClient {
   private dashboardHandler: DashboardRequestHandler | null = null;
   private dashboardServer: StandaloneDashboardServer | null = null;
   private dbManager: { start(): Promise<void>; stop(): Promise<void>; instrumentClient<T>(name: string, client: T): T } | null = null;
+  private readonly pendingPlugins: NodeWatchPlugin[] = [];
   private initGeneration = 0;
 
   private readonly accessor: EngineAccessor = {
@@ -90,6 +93,10 @@ export class NodeWatchClient {
   }
 
   protected async onEngineReady(engine: NodeWatchEngine): Promise<void> {
+    for (const plugin of this.pendingPlugins) {
+      await engine.usePlugin(plugin);
+    }
+
     if (engine.config.monitoring.server) {
       this.systemCollector = SystemCollector.attachToEngine(engine);
       this.systemCollector.start();
@@ -155,6 +162,14 @@ export class NodeWatchClient {
     return createKoaMiddleware(this.accessor, options);
   }
 
+  public nestjsMiddleware(options?: AdapterOptions) {
+    return createNestMiddleware(this.accessor, options);
+  }
+
+  public nestjsInterceptor() {
+    return createNestInterceptor(this.accessor);
+  }
+
   public http(handler: NodeHttpRequestHandler, options?: AdapterOptions): NodeHttpRequestHandler {
     return createNodeHttpHandler(this.accessor, handler, options);
   }
@@ -211,6 +226,76 @@ export class NodeWatchClient {
       return fn();
     }
     return trackJobExecution(this.engine, jobName, fn, options);
+  }
+
+  public async use(plugin: NodeWatchPlugin): Promise<NodeWatchClient> {
+    if (!this.pendingPlugins.some((p) => p.name === plugin.name)) {
+      this.pendingPlugins.push(plugin);
+    }
+    if (this.engine) {
+      await this.engine.usePlugin(plugin);
+    }
+    return this;
+  }
+
+  public increment(name: string, value = 1, tags?: Record<string, string | number | boolean>): void {
+    this.engine?.recordCustomMetric(name, value, "counter", tags);
+  }
+
+  public gauge(name: string, value: number, tags?: Record<string, string | number | boolean>): void {
+    this.engine?.recordCustomMetric(name, value, "gauge", tags);
+  }
+
+  public histogram(name: string, value: number, tags?: Record<string, string | number | boolean>): void {
+    this.engine?.recordCustomMetric(name, value, "histogram", tags);
+  }
+
+  public recordSecurityEvent(input: {
+    eventType: "failed_login" | "suspicious_request" | "rate_limit" | "admin_audit";
+    severity: "low" | "medium" | "high" | "critical";
+    actor?: string;
+    ip?: string;
+    path?: string;
+    details?: Record<string, unknown>;
+  }): void {
+    this.engine?.recordSecurityEvent(input);
+  }
+
+  public recordFailedLogin(input: { actor?: string; ip?: string; reason?: string; path?: string }): void {
+    this.recordSecurityEvent({
+      eventType: "failed_login",
+      severity: "medium",
+      actor: input.actor,
+      ip: input.ip,
+      path: input.path,
+      details: input.reason ? { reason: input.reason } : undefined,
+    });
+  }
+
+  public recordRateLimit(input: { ip?: string; path?: string; limit?: number }): void {
+    this.recordSecurityEvent({
+      eventType: "rate_limit",
+      severity: "medium",
+      ip: input.ip,
+      path: input.path,
+      details: input.limit !== undefined ? { limit: input.limit } : undefined,
+    });
+  }
+
+  public recordAuditEvent(input: {
+    actor: string;
+    action: string;
+    target?: string;
+    ip?: string;
+    details?: Record<string, unknown>;
+  }): void {
+    this.recordSecurityEvent({
+      eventType: "admin_audit",
+      severity: "low",
+      actor: input.actor,
+      ip: input.ip,
+      details: { action: input.action, target: input.target, ...input.details },
+    });
   }
 
   public trackVisitor(input: {
