@@ -3,7 +3,7 @@
 ## Installation
 
 ```bash
-npm install nodewatch
+npm install @harshraithatha/nodewatch
 ```
 
 NodeWatch requires **Node.js `>= 20.11.0`** (`>= 22.5.0` or `24 LTS` recommended).
@@ -59,7 +59,7 @@ module.exports = {
 ## TypeScript Configuration (`nodewatch.config.ts`)
 
 ```typescript
-import { defineConfig } from "nodewatch";
+import { defineConfig } from "@harshraithatha/nodewatch";
 
 export default defineConfig({
   app: {
