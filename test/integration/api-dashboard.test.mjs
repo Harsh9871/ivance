@@ -50,7 +50,8 @@ test("builtin mode mounts dashboard UI with watermark and authenticated APIs on 
       const htmlRes = await fetch(`${baseUrl}/_nodewatch`);
       assert.equal(htmlRes.status, 200);
       const html = await htmlRes.text();
-      assert.match(html, /powered by node watch -Raithatha Harsh/);
+      assert.match(html, /Nodivance/);
+      assert.match(html, /powered by nodivance -Raithatha Harsh/);
       assert.match(html, /justify-content:\s*center/);
       assert.match(html, /align-items:\s*center/);
       assert.match(html, /height:\s*100dvh/);

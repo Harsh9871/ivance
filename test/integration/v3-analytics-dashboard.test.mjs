@@ -103,7 +103,7 @@ test("V3 end-to-end: analytics funnels, searchable logs, error resolution, and m
       // 5. Built-in UI includes Analytics tab and watermark
       const uiHtml = await (await fetch(`${baseUrl}/_nodewatch`)).text();
       assert.match(uiHtml, /data-tab="analytics"/);
-      assert.match(uiHtml, /powered by node watch -Raithatha Harsh/);
+      assert.match(uiHtml, /powered by nodivance -Raithatha Harsh/);
     } finally {
       await new Promise((resolve) => server.close(resolve));
     }

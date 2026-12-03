@@ -74,7 +74,7 @@ test("V4 end-to-end: custom metrics API, security API, plugins, and dashboard ta
       const uiHtml = await (await fetch(`${baseUrl}/_nodewatch`)).text();
       assert.match(uiHtml, /data-tab="custom"/);
       assert.match(uiHtml, /data-tab="security"/);
-      assert.match(uiHtml, /powered by node watch -Raithatha Harsh/);
+      assert.match(uiHtml, /powered by nodivance -Raithatha Harsh/);
     } finally {
       await new Promise((resolve) => server.close(resolve));
     }

@@ -9,7 +9,7 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NodeWatch · ${escapedName}</title>
+  <title>Nodivance · ${escapedName}</title>
   <style>
     :root {
       --bg: #0c0d10;
@@ -396,9 +396,9 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
   <div class="top-chrome">
     <header>
       <div class="brand">
-        <span class="brand-mark">NW</span>
+        <span class="brand-mark">ND</span>
         <span class="dot" id="healthDot"></span>
-        <span>NodeWatch</span>
+        <span>Nodivance</span>
         <span class="env-pill" id="envBadge">${escapedName}</span>
       </div>
       <div class="controls">
@@ -441,7 +441,7 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
     </div>
   </main>
 
-  <footer>powered by node watch -Raithatha Harsh</footer>
+  <footer>powered by nodivance -Raithatha Harsh</footer>
 
   <script>
     const BASE = ${JSON.stringify(basePath)};
