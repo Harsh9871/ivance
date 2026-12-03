@@ -43,7 +43,7 @@ test("npm pack tarball installs cleanly in a fresh project (CJS + ESM + TS confi
 
     const cjsVerify = `
       const assert = require("node:assert/strict");
-      const NodeWatch = require("nodewatch");
+      const NodeWatch = require("@harshraithatha/nodewatch");
       (async () => {
         await NodeWatch.init({ cwd: __dirname, captureProcessErrors: false });
         NodeWatch.info("Fresh CJS install works");
@@ -59,7 +59,7 @@ test("npm pack tarball installs cleanly in a fresh project (CJS + ESM + TS confi
 
     const esmVerify = `
       import assert from "node:assert/strict";
-      import NodeWatch, { defineConfig } from "nodewatch";
+      import NodeWatch, { defineConfig } from "@harshraithatha/nodewatch";
       const cfg = defineConfig({ app: { name: "esm-check" } });
       assert.equal(cfg.app.name, "esm-check");
       assert.equal(typeof NodeWatch.express, "function");

@@ -4,6 +4,12 @@ All notable changes to **NodeWatch** are documented in this file.
 
 The format follows [Semantic Versioning](https://semver.org/).
 
+## [4.0.1] - 2026-12-03
+
+### Fixed & Changed
+- **Built-in Dashboard UI**: Replaced inline `onclick` string-escaped handlers with `data-err-*` event delegation in [ui.ts](src/dashboard/ui.ts) to resolve a browser `<script>` `SyntaxError` that kept the UI stuck on `Loading telemetry...`, and added automated `<script>` parse verification in [api-dashboard.test.mjs](test/integration/api-dashboard.test.mjs).
+- **npm Package Name**: Published under scoped package name `@harshraithatha/nodewatch` with `publishConfig.access = "public"`.
+
 ## [4.0.0] - 2026-12-03
 
 ### Added (V4 — Ecosystem)
