@@ -1,0 +1,72 @@
+export interface MongoCollectionSpec {
+  collection: string;
+  indexes: Array<{
+    keys: Record<string, 1 | -1>;
+    unique?: boolean;
+    expireAfterSeconds?: number;
+  }>;
+}
+
+export function getMongoCollectionSpecs(prefix = "nw_"): MongoCollectionSpec[] {
+  return [
+    {
+      collection: `${prefix}migrations`,
+      indexes: [{ keys: { version: 1 }, unique: true }],
+    },
+    {
+      collection: `${prefix}projects`,
+      indexes: [{ keys: { name: 1, environment: 1 } }],
+    },
+    {
+      collection: `${prefix}request_logs`,
+      indexes: [
+        { keys: { projectId: 1, timestamp: -1 } },
+        { keys: { projectId: 1, statusCode: 1, timestamp: -1 } },
+        { keys: { expiresAt: 1 }, expireAfterSeconds: 0 },
+      ],
+    },
+    {
+      collection: `${prefix}app_logs`,
+      indexes: [
+        { keys: { projectId: 1, timestamp: -1 } },
+        { keys: { projectId: 1, level: 1, timestamp: -1 } },
+        { keys: { expiresAt: 1 }, expireAfterSeconds: 0 },
+      ],
+    },
+    {
+      collection: `${prefix}error_groups`,
+      indexes: [
+        { keys: { projectId: 1, fingerprint: 1 }, unique: true },
+        { keys: { projectId: 1, lastSeenAt: -1 } },
+      ],
+    },
+    {
+      collection: `${prefix}error_events`,
+      indexes: [
+        { keys: { groupId: 1, timestamp: -1 } },
+        { keys: { expiresAt: 1 }, expireAfterSeconds: 0 },
+      ],
+    },
+    {
+      collection: `${prefix}db_metrics`,
+      indexes: [
+        { keys: { projectId: 1, connectionName: 1, timestamp: -1 } },
+        { keys: { expiresAt: 1 }, expireAfterSeconds: 0 },
+      ],
+    },
+    {
+      collection: `${prefix}db_slow_queries`,
+      indexes: [
+        { keys: { projectId: 1, connectionName: 1, timestamp: -1 } },
+        { keys: { expiresAt: 1 }, expireAfterSeconds: 0 },
+      ],
+    },
+    {
+      collection: `${prefix}health_snapshots`,
+      indexes: [
+        { keys: { projectId: 1, timestamp: -1 } },
+        { keys: { expiresAt: 1 }, expireAfterSeconds: 0 },
+      ],
+    },
+  ];
+}

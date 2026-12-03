@@ -1,0 +1,155 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import expressPkg from "express";
+import NodeWatch from "../../dist/index.mjs";
+
+function makeTempDir(prefix) {
+  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+}
+
+async function listenHttp(server) {
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const addr = server.address();
+  return `http://127.0.0.1:${addr.port}`;
+}
+
+test("builtin mode mounts dashboard UI with watermark and authenticated APIs on Express", async () => {
+  const dir = makeTempDir("nw-dash-builtin-");
+  const nw = NodeWatch.create();
+  try {
+    await nw.init({
+      cwd: dir,
+      captureProcessErrors: false,
+      app: { name: "dash-demo", environment: "production" },
+      dashboard: {
+        enabled: true,
+        mode: "builtin",
+        basePath: "/_nodewatch",
+        auth: { apiKey: "nw-secret-123" },
+      },
+    });
+
+    const app = expressPkg();
+    app.use(nw.express());
+    app.get("/hello", (_req, res) => {
+      nw.info("Hello endpoint hit");
+      res.json({ ok: true });
+    });
+
+    const server = http.createServer(app);
+    const baseUrl = await listenHttp(server);
+    try {
+      await fetch(`${baseUrl}/hello`);
+      await nw.flush();
+
+      // Dashboard HTML shell
+      const htmlRes = await fetch(`${baseUrl}/_nodewatch`);
+      assert.equal(htmlRes.status, 200);
+      const html = await htmlRes.text();
+      assert.match(html, /powered by node watch -Raithatha Harsh/);
+
+      // Unauthenticated API request rejected
+      const unauth = await fetch(`${baseUrl}/_nodewatch/api/overview`);
+      assert.equal(unauth.status, 401);
+
+      // Authenticated API requests succeed and redact credentials
+      const headers = { "x-nodewatch-key": "nw-secret-123" };
+      const ovRes = await fetch(`${baseUrl}/_nodewatch/api/overview`, { headers });
+      assert.equal(ovRes.status, 200);
+      const ov = await ovRes.json();
+      assert.equal(ov.metrics.totalRequests, 1);
+      assert.equal(ov.project.name, "dash-demo");
+
+      const logsRes = await fetch(`${baseUrl}/_nodewatch/api/logs`, { headers });
+      const logs = await logsRes.json();
+      assert.equal(logs.total, 1);
+
+      const cfgRes = await fetch(`${baseUrl}/_nodewatch/api/config`, { headers });
+      const cfg = await cfgRes.json();
+      assert.equal(cfg.dashboard.auth.apiKey, "[REDACTED]");
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  } finally {
+    await nw.shutdown();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("api mode serves standalone REST API with Bearer auth and disables HTML UI", async () => {
+  const dir = makeTempDir("nw-dash-api-");
+  const nw = NodeWatch.create();
+  try {
+    await nw.init({
+      cwd: dir,
+      captureProcessErrors: false,
+      app: { name: "api-only-app" },
+      dashboard: {
+        enabled: true,
+        mode: "api",
+        port: 0,
+        host: "127.0.0.1",
+        auth: { apiKey: "bearer-token-xyz" },
+      },
+    });
+
+    const dashUrl = nw.getDashboardUrl();
+    assert.ok(dashUrl && dashUrl.startsWith("http://127.0.0.1:"));
+
+    const uiRes = await fetch(dashUrl);
+    assert.equal(uiRes.status, 404);
+
+    const unauth = await fetch(`${dashUrl}/api/health`);
+    assert.equal(unauth.status, 401);
+
+    const healthRes = await fetch(`${dashUrl}/api/health`, {
+      headers: { Authorization: "Bearer bearer-token-xyz" },
+    });
+    assert.equal(healthRes.status, 200);
+    const healthJson = await healthRes.json();
+    assert.equal(healthJson.status, "ok");
+  } finally {
+    await nw.shutdown();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("disabled mode still collects metrics while disabling dashboard and API endpoints", async () => {
+  const dir = makeTempDir("nw-dash-disabled-");
+  const nw = NodeWatch.create();
+  try {
+    await nw.init({
+      cwd: dir,
+      captureProcessErrors: false,
+      app: { name: "headless-app" },
+      dashboard: { enabled: true, mode: "disabled" },
+    });
+
+    const app = expressPkg();
+    app.use(nw.express());
+    app.get("/ping", (_req, res) => res.send("pong"));
+
+    const server = http.createServer(app);
+    const baseUrl = await listenHttp(server);
+    try {
+      const r1 = await fetch(`${baseUrl}/ping`);
+      assert.equal(r1.status, 200);
+
+      const dashRes = await fetch(`${baseUrl}/_nodewatch`);
+      assert.equal(dashRes.status, 404);
+
+      await nw.flush();
+      const reqs = await nw.getEngine().storage.queryRequests({});
+      assert.ok(reqs.items.some((r) => r.path === "/ping" && r.statusCode === 200));
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  } finally {
+    await nw.shutdown();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
