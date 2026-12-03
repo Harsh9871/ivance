@@ -18,7 +18,9 @@ import {
   type NodeHttpRequestHandler,
   trackNodeHttpRequest,
 } from "./adapters/frameworks/node-http.js";
+import { AlertEngine } from "./alerts/engine.js";
 import { HealthCollector, type LiveHealthReport } from "./collectors/health-collector.js";
+import { recordJobEvent, type RecordJobInput, trackJobExecution, type TrackJobOptions } from "./collectors/job-collector.js";
 import { SystemCollector } from "./collectors/system-collector.js";
 import { NodeWatchEngine } from "./core/engine.js";
 import type { InitOptions, LogLevel } from "./types/config.js";
@@ -28,6 +30,7 @@ export class NodeWatchClient {
   private initPromise: Promise<NodeWatchEngine> | null = null;
   private healthCollector: HealthCollector | null = null;
   private systemCollector: SystemCollector | null = null;
+  private alertEngine: AlertEngine | null = null;
   private dashboardHandler: DashboardRequestHandler | null = null;
   private dashboardServer: StandaloneDashboardServer | null = null;
   private dbManager: { start(): Promise<void>; stop(): Promise<void>; instrumentClient<T>(name: string, client: T): T } | null = null;
@@ -96,6 +99,11 @@ export class NodeWatchClient {
       const dbMgr = new DatabaseMonitorManager(engine);
       this.setDbManager(dbMgr);
       await dbMgr.start();
+    }
+
+    if (engine.config.alerts.enabled) {
+      this.alertEngine = new AlertEngine(engine);
+      this.alertEngine.start();
     }
 
     if (engine.config.dashboard.enabled && engine.config.dashboard.mode !== "disabled" && this.healthCollector) {
@@ -193,6 +201,18 @@ export class NodeWatchClient {
     return this.dbManager.instrumentClient(connectionName, client);
   }
 
+  public recordJob(input: RecordJobInput): void {
+    if (!this.engine) return;
+    recordJobEvent(this.engine, input);
+  }
+
+  public async trackJob<T>(jobName: string, fn: () => Promise<T> | T, options?: TrackJobOptions): Promise<T> {
+    if (!this.engine) {
+      return fn();
+    }
+    return trackJobExecution(this.engine, jobName, fn, options);
+  }
+
   public getHealth(): LiveHealthReport | null {
     return this.healthCollector?.getLiveStatus() ?? null;
   }
@@ -225,6 +245,8 @@ export class NodeWatchClient {
     this.healthCollector = null;
     this.systemCollector?.stop();
     this.systemCollector = null;
+    this.alertEngine?.stop();
+    this.alertEngine = null;
     if (this.dbManager) {
       await this.dbManager.stop();
       this.dbManager = null;
