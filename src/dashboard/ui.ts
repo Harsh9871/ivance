@@ -138,6 +138,7 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
         <option value="86400000">Last 24h</option>
         <option value="604800000">Last 7d</option>
       </select>
+      <button id="liveBtn" class="active" title="Toggle live Server-Sent Events stream">● Live (SSE)</button>
       <button id="refreshBtn">Refresh</button>
     </div>
   </header>
@@ -175,6 +176,10 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
     let logSearch = "";
     let logLevel = "";
     let funnelStepsInput = localStorage.getItem("nw_funnel_steps") || "/landing,signup,purchase";
+    let liveEnabled = true;
+    let sseSource = null;
+    let renderInFlight = false;
+    let renderQueued = false;
 
     function esc(s) {
       return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -447,6 +452,55 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
       }
     }
 
+    async function safeRender() {
+      if (renderInFlight) {
+        renderQueued = true;
+        return;
+      }
+      renderInFlight = true;
+      try {
+        await render();
+      } finally {
+        renderInFlight = false;
+        if (renderQueued) {
+          renderQueued = false;
+          void safeRender();
+        }
+      }
+    }
+
+    function connectSse() {
+      if (sseSource) {
+        sseSource.close();
+        sseSource = null;
+      }
+      if (!liveEnabled || typeof EventSource === "undefined") {
+        return;
+      }
+      const streamUrl = BASE + "/api/stream" + (apiKey ? "?apiKey=" + encodeURIComponent(apiKey) : "");
+      const es = new EventSource(streamUrl);
+      sseSource = es;
+
+      es.addEventListener("connected", () => {
+        const btn = document.getElementById("liveBtn");
+        if (btn) btn.textContent = "● Live (SSE)";
+      });
+
+      es.addEventListener("update", () => {
+        if (!liveEnabled) return;
+        const activeEl = document.activeElement;
+        if (activeEl && (activeEl.tagName === "INPUT" || activeEl.tagName === "SELECT")) {
+          return;
+        }
+        void safeRender();
+      });
+
+      es.onerror = () => {
+        const btn = document.getElementById("liveBtn");
+        if (btn && liveEnabled) btn.textContent = "○ Reconnecting...";
+      };
+    }
+
     document.getElementById("content").addEventListener("click", (e) => {
       const btn = e.target.closest("button[data-err-id]");
       if (!btn) return;
@@ -458,19 +512,29 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
       if (!btn) return;
       activeTab = btn.dataset.tab;
       document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b === btn));
-      void render();
+      void safeRender();
     });
 
-    document.getElementById("refreshBtn").addEventListener("click", () => void render());
-    document.getElementById("projectSelect").addEventListener("change", () => void render());
-    document.getElementById("windowSelect").addEventListener("change", () => void render());
+    document.getElementById("liveBtn").addEventListener("click", () => {
+      liveEnabled = !liveEnabled;
+      const btn = document.getElementById("liveBtn");
+      btn.classList.toggle("active", liveEnabled);
+      btn.textContent = liveEnabled ? "● Live (SSE)" : "○ Paused";
+      connectSse();
+    });
+
+    document.getElementById("refreshBtn").addEventListener("click", () => void safeRender());
+    document.getElementById("projectSelect").addEventListener("change", () => void safeRender());
+    document.getElementById("windowSelect").addEventListener("change", () => void safeRender());
     document.getElementById("saveKeyBtn").addEventListener("click", () => {
       apiKey = document.getElementById("apiKeyInput").value.trim();
       sessionStorage.setItem("nw_api_key", apiKey);
-      void render();
+      connectSse();
+      void safeRender();
     });
 
-    void render();
+    connectSse();
+    void safeRender();
   </script>
 </body>
 </html>`;

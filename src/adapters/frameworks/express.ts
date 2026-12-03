@@ -8,6 +8,7 @@ import {
   extractClientIp,
   extractPathname,
   isDashboardPath,
+  isSseStreamPath,
   readNodeRequestBody,
   shouldExcludePath,
   writeNormalizedResponseToNodeRes,
@@ -56,6 +57,11 @@ export function createExpressMiddleware(accessor: EngineAccessor, options: Adapt
         engine.config.dashboard.enabled &&
         isDashboardPath(pathname, engine.config.dashboard.basePath)
       ) {
+        const sse = accessor.getSseManager();
+        if (sse && (req.method || "GET") === "GET" && isSseStreamPath(pathname, engine.config.dashboard.basePath)) {
+          sse.handleNodeSse(rawUrl, req.headers, res);
+          return;
+        }
         const body =
           typeof req.body === "string"
             ? req.body
