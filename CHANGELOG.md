@@ -4,6 +4,16 @@ All notable changes to **NodeWatch** are documented in this file.
 
 The format follows [Semantic Versioning](https://semver.org/).
 
+## [2.0.0] - 2026-12-03
+
+### Added (V2 — Infrastructure)
+- **Ubuntu/Linux System Monitor**: Pure-Node `/proc` and `fs.statfsSync` collector tracking CPU %, load averages, memory usage, disk space, disk read/write I/O, network RX/TX bytes/sec, and process count.
+- **Standalone Ubuntu Agent CLI (`nodewatch-agent`)**: Ships host metrics to a central NodeWatch collector via authenticated `POST /api/ingest/system` with bounded buffering on transient failures.
+- **Background Job Monitoring**: `NodeWatch.trackJob()` and `NodeWatch.recordJob()` capturing pending, active, completed, and failed jobs, retry counts, duration, and errors.
+- **Alert Engine & Notifications**: Threshold evaluation with cooldown deduplication and auto-resolution for high CPU/RAM/disk, API error spikes, DB down/pool exhaustion, and job failure spikes—supporting **Telegram Bot API** and **zero-dependency SMTP Email**.
+- **Storage Migration `002_v2_infrastructure`**: Added `nw_system_metrics`, `nw_job_events`, and `nw_alerts` across SQLite and Mode 2 PostgreSQL/MySQL/MongoDB schema definitions.
+- **Dashboard & API Upgrades**: Added `GET /api/server`, `GET /api/jobs`, `GET /api/alerts`, `POST /api/ingest/system`, and interactive Server, Jobs, and Alerts dashboard tabs with historical SVG charts.
+
 ## [1.0.0] - 2026-12-03
 
 ### Added (V1 — npm MVP)

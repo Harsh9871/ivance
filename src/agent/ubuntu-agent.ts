@@ -21,7 +21,7 @@ export class UbuntuAgent {
   private readonly serverId: string;
   private readonly fetchFn: typeof fetch;
   private timer: NodeJS.Timeout | null = null;
-  private sending = false;
+  private inFlightShip: Promise<number> | null = null;
 
   private constructor(opts: {
     collectorUrl?: string;
@@ -77,10 +77,21 @@ export class UbuntuAgent {
   }
 
   public async shipPending(): Promise<number> {
-    if (this.sending || this.buffer.size === 0) return 0;
-    if (!this.collectorUrl) return 0;
+    if (this.inFlightShip) {
+      return this.inFlightShip;
+    }
+    if (this.buffer.size === 0 || !this.collectorUrl) return 0;
 
-    this.sending = true;
+    this.inFlightShip = this.flushBufferOnce();
+    try {
+      return await this.inFlightShip;
+    } finally {
+      this.inFlightShip = null;
+    }
+  }
+
+  private async flushBufferOnce(): Promise<number> {
+    if (this.buffer.size === 0 || !this.collectorUrl) return 0;
     let sentCount = 0;
     try {
       const batch = this.buffer.drain(50);
@@ -118,8 +129,6 @@ export class UbuntuAgent {
       sentCount = batch.length;
     } catch {
       // Retain bounded buffer for next poll without crashing agent
-    } finally {
-      this.sending = false;
     }
 
     return sentCount;
