@@ -145,7 +145,7 @@ export async function sendEmailAlertSmtp(config: EmailAlertConfig, alert: AlertR
       `Metric: ${alert.metric} = ${alert.value} (threshold: ${alert.threshold})`,
       `Message: ${alert.message}`,
       "",
-      "-- powered by node watch -Raithatha Harsh",
+      "-- powered by nodivance -Raithatha Harsh",
       ".",
     ].join("\r\n");
 
