@@ -179,5 +179,22 @@ CREATE TABLE IF NOT EXISTS ${prefix}alerts (
   INDEX idx_${prefix}alerts_proj_fired (project_id, fired_at DESC),
   CONSTRAINT fk_${prefix}alerts_project FOREIGN KEY (project_id) REFERENCES ${prefix}projects(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS ${prefix}analytics_events (
+  id VARCHAR(64) PRIMARY KEY,
+  project_id VARCHAR(64) NOT NULL,
+  visitor_id VARCHAR(128) NOT NULL,
+  session_id VARCHAR(128) NOT NULL,
+  event_type VARCHAR(32) NOT NULL,
+  event_name VARCHAR(128) NOT NULL,
+  path VARCHAR(1024),
+  referrer VARCHAR(1024),
+  value DOUBLE,
+  meta_json JSON,
+  timestamp BIGINT NOT NULL,
+  INDEX idx_${prefix}an_proj_ts (project_id, timestamp DESC),
+  INDEX idx_${prefix}an_proj_name_ts (project_id, event_name, timestamp DESC),
+  CONSTRAINT fk_${prefix}an_project FOREIGN KEY (project_id) REFERENCES ${prefix}projects(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 `.trim();
 }

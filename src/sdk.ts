@@ -213,6 +213,66 @@ export class NodeWatchClient {
     return trackJobExecution(this.engine, jobName, fn, options);
   }
 
+  public trackVisitor(input: {
+    visitorId: string;
+    sessionId: string;
+    path?: string;
+    referrer?: string;
+    meta?: Record<string, unknown>;
+  }): void {
+    this.engine?.recordAnalytics({
+      visitorId: input.visitorId,
+      sessionId: input.sessionId,
+      eventType: "pageview",
+      eventName: input.path || "pageview",
+      path: input.path,
+      referrer: input.referrer,
+      meta: input.meta,
+    });
+  }
+
+  public trackEvent(
+    eventName: string,
+    input: {
+      visitorId: string;
+      sessionId: string;
+      path?: string;
+      value?: number;
+      meta?: Record<string, unknown>;
+    }
+  ): void {
+    this.engine?.recordAnalytics({
+      visitorId: input.visitorId,
+      sessionId: input.sessionId,
+      eventType: "custom",
+      eventName,
+      path: input.path,
+      value: input.value,
+      meta: input.meta,
+    });
+  }
+
+  public trackConversion(
+    eventName: string,
+    input: {
+      visitorId: string;
+      sessionId: string;
+      value?: number;
+      path?: string;
+      meta?: Record<string, unknown>;
+    }
+  ): void {
+    this.engine?.recordAnalytics({
+      visitorId: input.visitorId,
+      sessionId: input.sessionId,
+      eventType: "conversion",
+      eventName,
+      path: input.path,
+      value: input.value,
+      meta: input.meta,
+    });
+  }
+
   public getHealth(): LiveHealthReport | null {
     return this.healthCollector?.getLiveStatus() ?? null;
   }

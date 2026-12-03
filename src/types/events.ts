@@ -148,6 +148,23 @@ export interface AlertRecord {
   resolvedAt?: number;
 }
 
+export type AnalyticsEventType = "pageview" | "custom" | "conversion";
+
+export interface AnalyticsTelemetryEvent {
+  kind: "analytics";
+  id: string;
+  projectId: string;
+  visitorId: string;
+  sessionId: string;
+  eventType: AnalyticsEventType;
+  eventName: string;
+  path?: string;
+  referrer?: string;
+  value?: number;
+  meta?: Record<string, unknown>;
+  timestamp: number;
+}
+
 export type TelemetryEvent =
   | RequestTelemetryEvent
   | AppLogEvent
@@ -156,7 +173,8 @@ export type TelemetryEvent =
   | DbSlowQueryEvent
   | HealthSnapshot
   | SystemMetricSnapshot
-  | JobTelemetryEvent;
+  | JobTelemetryEvent
+  | AnalyticsTelemetryEvent;
 
 export interface TelemetryBatch {
   requests: RequestTelemetryEvent[];
@@ -167,4 +185,5 @@ export interface TelemetryBatch {
   healthSnapshots: HealthSnapshot[];
   systemMetrics: SystemMetricSnapshot[];
   jobs: JobTelemetryEvent[];
+  analytics: AnalyticsTelemetryEvent[];
 }

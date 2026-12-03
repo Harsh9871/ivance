@@ -186,4 +186,26 @@ export const SQLITE_MIGRATIONS: readonly SqliteMigration[] = [
       CREATE INDEX IF NOT EXISTS idx_nw_alerts_proj_status ON nw_alerts (project_id, status);
     `,
   },
+  {
+    version: 3,
+    name: "003_v3_analytics",
+    upSql: `
+      CREATE TABLE IF NOT EXISTS nw_analytics_events (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES nw_projects(id) ON DELETE CASCADE,
+        visitor_id TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        event_type TEXT NOT NULL,
+        event_name TEXT NOT NULL,
+        path TEXT,
+        referrer TEXT,
+        value REAL,
+        meta_json TEXT,
+        timestamp INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_nw_an_proj_ts ON nw_analytics_events (project_id, timestamp DESC);
+      CREATE INDEX IF NOT EXISTS idx_nw_an_proj_name_ts ON nw_analytics_events (project_id, event_name, timestamp DESC);
+      CREATE INDEX IF NOT EXISTS idx_nw_an_proj_sess ON nw_analytics_events (project_id, session_id);
+    `,
+  },
 ];
