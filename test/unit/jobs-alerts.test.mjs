@@ -131,7 +131,8 @@ test("AlertEngine evaluates thresholds, respects cooldown, auto-resolves, and no
     nw.recordJob({ jobName: "sync", status: "failed", errorMessage: "err2" });
     await nw.flush();
 
-    const fired = await alertEngine.evaluateOnce(now);
+    const evalNow = Date.now();
+    const fired = await alertEngine.evaluateOnce(evalNow);
     assert.ok(fired.some((a) => a.ruleName === "high_cpu_usage" && a.status === "firing"));
     assert.ok(fired.some((a) => a.ruleName === "db_pool_exhaustion:primary" && a.status === "firing"));
     assert.ok(fired.some((a) => a.ruleName === "job_failure_spike" && a.status === "firing"));
@@ -139,13 +140,13 @@ test("AlertEngine evaluates thresholds, respects cooldown, auto-resolves, and no
     assert.equal(emailCalls.length, 3);
 
     // Within cooldown: should NOT re-notify
-    await alertEngine.evaluateOnce(now + 10_000);
+    await alertEngine.evaluateOnce(evalNow + 10_000);
     assert.equal(telegramCalls.length, 3);
 
     // Recover CPU -> auto-resolve notification sent
     engine.recordSystemMetric({
       serverId: "ubuntu-02",
-      timestamp: now + 20_000,
+      timestamp: evalNow + 20_000,
       cpuPercent: 25,
       load1m: 1,
       load5m: 1,
@@ -164,7 +165,7 @@ test("AlertEngine evaluates thresholds, respects cooldown, auto-resolves, and no
     });
     await nw.flush();
 
-    const secondPass = await alertEngine.evaluateOnce(now + 20_000);
+    const secondPass = await alertEngine.evaluateOnce(evalNow + 20_000);
     assert.ok(secondPass.some((a) => a.ruleName === "high_cpu_usage" && a.status === "resolved"));
 
     const persisted = await engine.storage.queryAlerts({});

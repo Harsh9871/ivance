@@ -148,6 +148,9 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
     <button data-tab="logs">Logs</button>
     <button data-tab="errors">Errors</button>
     <button data-tab="databases">Databases</button>
+    <button data-tab="server">Server</button>
+    <button data-tab="jobs">Jobs</button>
+    <button data-tab="alerts">Alerts</button>
     <button data-tab="health">System Health</button>
   </nav>
 
@@ -192,6 +195,21 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
 
     function fmtTime(ts) {
       return new Date(ts).toLocaleTimeString();
+    }
+
+    function renderMultiLineSvg(series, lines) {
+      if (!series || series.length === 0) return '<div style="color:var(--muted);font-size:13px">No historical samples in selected window.</div>';
+      const w = 800, h = 160, pad = 20;
+      const paths = lines.map((line) => {
+        const maxVal = Math.max(100, ...series.map((s) => Number(s[line.key] || 0)));
+        const pts = series.map((s, i) => {
+          const x = series.length === 1 ? w / 2 : pad + (i / (series.length - 1)) * (w - pad * 2);
+          const y = h - pad - (Number(s[line.key] || 0) / maxVal) * (h - pad * 2);
+          return x.toFixed(1) + "," + y.toFixed(1);
+        }).join(" ");
+        return '<polyline fill="none" stroke="' + line.color + '" stroke-width="2.2" points="' + pts + '"/>';
+      }).join("");
+      return '<svg class="chart-box" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none">' + paths + '</svg>';
     }
 
     function renderSeriesSvg(series) {
@@ -286,6 +304,42 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
             ((data.slowQueries || []).map((qItem) =>
               '<tr><td>' + fmtTime(qItem.timestamp) + '</td><td>' + esc(qItem.connectionName) + '</td><td>' + qItem.durationMs + ' ms</td><td style="white-space:normal">' + esc(qItem.fingerprint) + '</td></tr>'
             ).join("") || '<tr><td colspan="4" style="color:var(--muted)">No slow queries recorded.</td></tr>') +
+            '</tbody></table></div>';
+        } else if (activeTab === "server") {
+          const data = await apiGet("/server" + q);
+          const s = data.latest;
+          content.innerHTML = (s ?
+            '<div class="grid">' +
+              '<div class="card"><div class="card-label">CPU Usage</div><div class="card-val">' + s.cpuPercent + '%</div><div class="card-sub">Load ' + s.load1m + ' / ' + s.load5m + ' / ' + s.load15m + '</div></div>' +
+              '<div class="card"><div class="card-label">Memory</div><div class="card-val">' + s.memPercent + '%</div><div class="card-sub">' + fmtBytes(s.memUsedBytes) + ' / ' + fmtBytes(s.memTotalBytes) + '</div></div>' +
+              '<div class="card"><div class="card-label">Disk (' + esc(s.serverId) + ')</div><div class="card-val">' + s.diskPercent + '%</div><div class="card-sub">' + fmtBytes(s.diskUsedBytes) + ' / ' + fmtBytes(s.diskTotalBytes) + '</div></div>' +
+              '<div class="card"><div class="card-label">Network I/O</div><div class="card-val">' + fmtBytes(s.netRxBytesSec) + '/s</div><div class="card-sub">TX ' + fmtBytes(s.netTxBytesSec) + '/s · Procs ' + s.processCount + '</div></div>' +
+            '</div>' : '<div class="panel" style="color:var(--muted)">No server metrics collected yet. Enable monitoring.server: true or run nodewatch-agent.</div>') +
+            '<div class="panel"><h3>CPU (Blue) &amp; Memory (Amber) History %</h3>' +
+            renderMultiLineSvg(data.history, [{ key: "cpuPercent", color: "#38bdf8" }, { key: "memPercent", color: "#f59e0b" }]) +
+            '</div>';
+        } else if (activeTab === "jobs") {
+          const data = await apiGet("/jobs" + q);
+          content.innerHTML =
+            '<div class="grid">' +
+              '<div class="card"><div class="card-label">Completed</div><div class="card-val">' + (data.completed ?? 0) + '</div></div>' +
+              '<div class="card"><div class="card-label">Failed</div><div class="card-val" style="color:var(--err)">' + (data.failed ?? 0) + '</div></div>' +
+              '<div class="card"><div class="card-label">Pending / Active</div><div class="card-val">' + (data.pending ?? 0) + ' / ' + (data.active ?? 0) + '</div></div>' +
+              '<div class="card"><div class="card-label">Avg Duration</div><div class="card-val">' + (data.avgDurationMs ?? 0) + ' ms</div></div>' +
+            '</div>' +
+            '<div class="panel"><h3>Recent Background Jobs</h3><table><thead><tr><th>Time</th><th>Queue</th><th>Job</th><th>Status</th><th>Attempts</th><th>Duration</th></tr></thead><tbody>' +
+            ((data.recent || []).map((j) => {
+              const cls = j.status === "failed" ? "b-err" : j.status === "completed" ? "b-ok" : "b-warn";
+              return '<tr><td>' + fmtTime(j.timestamp) + '</td><td>' + esc(j.queueName) + '</td><td>' + esc(j.jobName) + '</td><td><span class="badge ' + cls + '">' + esc(j.status) + '</span></td><td>' + j.attempts + '</td><td>' + (j.durationMs ?? "-") + ' ms</td></tr>';
+            }).join("") || '<tr><td colspan="6" style="color:var(--muted)">No jobs recorded yet.</td></tr>') +
+            '</tbody></table></div>';
+        } else if (activeTab === "alerts") {
+          const data = await apiGet("/alerts" + q);
+          content.innerHTML = '<div class="panel"><h3>Alerts History</h3><table><thead><tr><th>Fired</th><th>Rule</th><th>Severity</th><th>Metric</th><th>Status</th><th>Message</th></tr></thead><tbody>' +
+            ((data.alerts || []).map((a) => {
+              const cls = a.status === "resolved" ? "b-ok" : a.severity === "critical" ? "b-err" : "b-warn";
+              return '<tr><td>' + fmtTime(a.firedAt) + '</td><td>' + esc(a.ruleName) + '</td><td>' + esc(a.severity) + '</td><td>' + a.value + ' / ' + a.threshold + '</td><td><span class="badge ' + cls + '">' + esc(a.status) + '</span></td><td style="white-space:normal">' + esc(a.message) + '</td></tr>';
+            }).join("") || '<tr><td colspan="6" style="color:var(--muted)">No alerts triggered.</td></tr>') +
             '</tbody></table></div>';
         } else if (activeTab === "health") {
           const h = await apiGet("/health");
