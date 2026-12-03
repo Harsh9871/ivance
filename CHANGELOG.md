@@ -4,6 +4,12 @@ All notable changes to **NodeWatch** are documented in this file.
 
 The format follows [Semantic Versioning](https://semver.org/).
 
+## [4.3.0] - 2026-12-03
+
+### Added & Changed
+- **Telemetry Console UI Upgrade ([ui.ts](src/dashboard/ui.ts))**: Refined obsidian telemetry-grid dark UI with live SSE status badge (`SSE · LIVE (N)` + heartbeat flash), dynamic health indicator dot, live Open Errors / Firing Alerts tab counters, interactive SVG charts with Y/X axes and hover crosshair readouts, HTTP status distribution bar, Databases/Recent Errors panel on Overview, utilization bars on Server/Databases/Health tabs, trace-ID log jump links, collapsible error stack traces with copy button, Enter-key & status filters across Requests/Logs/Errors/Jobs/Alerts, and keyboard shortcuts (`R` refresh, `/` search).
+- **SSE Heartbeat Frame ([sse.ts](src/api/sse.ts))**: Emits named `event: heartbeat` frames every 10 seconds in addition to `event: connected` and `event: update` telemetry pushes.
+
 ## [4.2.1] - 2026-12-03
 
 ### Changed
