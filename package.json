@@ -1,6 +1,6 @@
 {
   "name": "nodewatch",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "A lightweight, framework-independent monitoring platform for Node.js.",
   "license": "Apache-2.0",
   "author": "NodeWatch Contributors",

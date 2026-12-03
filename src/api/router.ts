@@ -1,9 +1,10 @@
+import crypto from "node:crypto";
 import type { DashboardRequestHandler } from "../adapters/frameworks/base.js";
 import type { HealthCollector } from "../collectors/health-collector.js";
 import { sanitizeConfigForDisplay } from "../config/env.js";
 import type { NodeWatchEngine } from "../core/engine.js";
 import { renderDashboardHtml } from "../dashboard/ui.js";
-import type { AlertStatus, JobStatus, SystemMetricSnapshot } from "../types/events.js";
+import type { AlertStatus, AnalyticsEventType, JobStatus, SystemMetricSnapshot } from "../types/events.js";
 import type { LogLevel } from "../types/config.js";
 import { isAuthorizedRequest } from "./auth.js";
 
@@ -195,6 +196,37 @@ export function createDashboardRouter(
         return jsonResponse(200, errors);
       }
 
+      if (apiPath.startsWith("/errors/")) {
+        const rest = apiPath.slice("/errors/".length);
+        if (rest.endsWith("/status") && req.method === "POST") {
+          const groupId = rest.slice(0, -"/status".length);
+          const body = req.body ? (JSON.parse(req.body) as { status?: string }) : {};
+          if (body.status !== "open" && body.status !== "resolved" && body.status !== "ignored") {
+            return jsonResponse(400, { error: 'Invalid status: expected "open", "resolved", or "ignored"' });
+          }
+          const updated = await engine.storage.updateErrorStatus(groupId, body.status);
+          return updated ? jsonResponse(200, { id: groupId, status: body.status }) : jsonResponse(404, { error: "Error group not found" });
+        }
+        const events = await engine.storage.queryErrorEvents(rest, limit ?? 50);
+        return jsonResponse(200, { groupId: rest, events });
+      }
+
+      if (apiPath === "/analytics") {
+        const stepsRaw = sp.get("steps");
+        const funnelSteps = stepsRaw
+          ? stepsRaw.split(",").map((s) => s.trim()).filter(Boolean)
+          : [];
+        const analytics = await engine.storage.queryAnalytics({
+          projectId,
+          from,
+          to,
+          limit,
+          funnelSteps,
+          eventName: sp.get("eventName") || undefined,
+        });
+        return jsonResponse(200, analytics);
+      }
+
       if (apiPath === "/databases") {
         const connectionName = sp.get("connectionName") || undefined;
         const [metrics, slowQueries] = await Promise.all([
@@ -266,6 +298,61 @@ export function createDashboardRouter(
         }
         await engine.flush();
         return jsonResponse(200, { accepted: parsedBody.metrics.length });
+      }
+
+      if (apiPath === "/ingest/telemetry" && req.method === "POST") {
+        const parsedBody = req.body ? (JSON.parse(req.body) as {
+          project?: { id?: string; name?: string; environment?: string; serverId?: string };
+          logs?: Array<{ level?: LogLevel; message: string; meta?: Record<string, unknown> }>;
+          analytics?: Array<{
+            visitorId: string;
+            sessionId: string;
+            eventType: AnalyticsEventType;
+            eventName: string;
+            path?: string;
+            referrer?: string;
+            value?: number;
+            meta?: Record<string, unknown>;
+          }>;
+        }) : null;
+        if (!parsedBody) {
+          return jsonResponse(400, { error: "Invalid JSON payload" });
+        }
+
+        const targetProjectId = parsedBody.project?.id || projectId;
+        const now = Date.now();
+        if (parsedBody.project?.id && parsedBody.project?.name) {
+          await engine.storage.upsertProject({
+            id: targetProjectId,
+            name: parsedBody.project.name,
+            environment: parsedBody.project.environment || "production",
+            serverId: parsedBody.project.serverId || "remote-node",
+            createdAt: now,
+            lastSeenAt: now,
+          });
+        }
+
+        let accepted = 0;
+        for (const a of parsedBody.analytics ?? []) {
+          engine.recordAnalytics({ ...a, projectId: targetProjectId });
+          accepted++;
+        }
+        if (Array.isArray(parsedBody.logs)) {
+          for (const l of parsedBody.logs) {
+            engine.enqueue({
+              kind: "log",
+              id: crypto.randomUUID(),
+              projectId: targetProjectId,
+              timestamp: now,
+              level: l.level ?? "info",
+              message: engine.redactor.redactString(l.message),
+              meta: l.meta ? (engine.redactor.redactObject(l.meta) as Record<string, unknown>) : undefined,
+            });
+            accepted++;
+          }
+        }
+        await engine.flush();
+        return jsonResponse(200, { accepted, projectId: targetProjectId });
       }
 
       if (apiPath === "/config") {

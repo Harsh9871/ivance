@@ -23,7 +23,7 @@ module.exports = {
 
 ## Mode 2: External Database Storage (PostgreSQL, MySQL, MongoDB)
 
-*(Schema definitions & migration SQL are provided in V1 via `getPostgresSchemaSql()`, `getMysqlSchemaSql()`, and `getMongoCollectionSpecs()`; live Mode 2 external storage drivers are scheduled for V3 per the roadmap.)*
+*(Live Mode 2 external storage adapters `PostgresStorageAdapter`, `MysqlStorageAdapter`, and `MongoStorageAdapter` are supported starting in **V3**, alongside `getPostgresSchemaSql()`, `getMysqlSchemaSql()`, and `getMongoCollectionSpecs()`.)*
 
 ```javascript
 module.exports = {
