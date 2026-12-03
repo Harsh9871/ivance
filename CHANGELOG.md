@@ -4,6 +4,11 @@ All notable changes to **NodeWatch** are documented in this file.
 
 The format follows [Semantic Versioning](https://semver.org/).
 
+## [4.1.2] - 2026-12-03
+
+### Changed
+- **Repository Metadata**: Updated `repository`, `homepage`, and `bugs` URLs in [package.json](package.json) to `github.com/Harsh9871/nodivance`.
+
 ## [4.1.1] - 2026-12-03
 
 ### Changed
