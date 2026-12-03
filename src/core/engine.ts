@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { loadAndResolveConfig } from "../config/loader.js";
+import { type NodeWatchPlugin, PluginManager } from "../plugins/manager.js";
 import { createStorageAdapter } from "../storage/manager.js";
 import { RetentionManager } from "../storage/retention.js";
 import type { StorageAdapter } from "../types/adapters.js";
@@ -7,12 +8,17 @@ import type { InitOptions, LogLevel, ResolvedNodeWatchConfig } from "../types/co
 import type {
   AnalyticsTelemetryEvent,
   AppLogEvent,
+  CustomMetricEvent,
+  CustomMetricType,
   DbMetricSnapshot,
   DbSlowQueryEvent,
   ErrorTelemetryEvent,
   HealthSnapshot,
   JobTelemetryEvent,
   RequestTelemetryEvent,
+  SecurityEventType,
+  SecuritySeverity,
+  SecurityTelemetryEvent,
   SystemMetricSnapshot,
   TelemetryBatch,
   TelemetryEvent,
@@ -34,6 +40,8 @@ function partitionEvents(events: TelemetryEvent[]): TelemetryBatch {
     systemMetrics: [],
     jobs: [],
     analytics: [],
+    customMetrics: [],
+    securityEvents: [],
   };
 
   for (const ev of events) {
@@ -65,6 +73,12 @@ function partitionEvents(events: TelemetryEvent[]): TelemetryBatch {
       case "analytics":
         batch.analytics.push(ev);
         break;
+      case "custom_metric":
+        batch.customMetrics.push(ev);
+        break;
+      case "security":
+        batch.securityEvents.push(ev);
+        break;
     }
   }
 
@@ -75,6 +89,7 @@ export class NodeWatchEngine {
   public readonly config: ResolvedNodeWatchConfig;
   public readonly storage: StorageAdapter;
   public readonly redactor: TelemetryRedactor;
+  public readonly plugins = new PluginManager();
   private readonly queue: BoundedRingBuffer<TelemetryEvent>;
   private readonly retention: RetentionManager;
   private flushTimer: NodeJS.Timeout | null = null;
@@ -133,7 +148,16 @@ export class NodeWatchEngine {
       this.attachProcessErrorHooks();
     }
 
+    await this.plugins.initAll({
+      config: this.config,
+      emit: (ev) => this.enqueue(ev),
+    });
+
     this.initialized = true;
+  }
+
+  public async usePlugin(plugin: NodeWatchPlugin): Promise<void> {
+    await this.plugins.register(plugin);
   }
 
   private attachProcessErrorHooks(): void {
@@ -173,7 +197,9 @@ export class NodeWatchEngine {
   public enqueue(event: TelemetryEvent): void {
     if (this.closed) return;
     try {
-      this.queue.push(event);
+      const processed = this.plugins.runOnEvent(event);
+      if (!processed) return;
+      this.queue.push(processed);
       if (this.queue.size >= this.config.performance.batchSize && !this.flushing) {
         queueMicrotask(() => {
           void this.flush();
@@ -338,6 +364,50 @@ export class NodeWatchEngine {
     });
   }
 
+  public recordCustomMetric(
+    name: string,
+    value: number,
+    metricType: CustomMetricType = "gauge",
+    tags?: Record<string, string | number | boolean>
+  ): void {
+    if (this.closed) return;
+    const ev: CustomMetricEvent = {
+      kind: "custom_metric",
+      id: crypto.randomUUID(),
+      projectId: this.config.app.projectId,
+      name,
+      metricType,
+      value,
+      tags,
+      timestamp: Date.now(),
+    };
+    this.enqueue(ev);
+  }
+
+  public recordSecurityEvent(input: {
+    eventType: SecurityEventType;
+    severity: SecuritySeverity;
+    actor?: string;
+    ip?: string;
+    path?: string;
+    details?: Record<string, unknown>;
+  }): void {
+    if (!this.config.monitoring.security || this.closed) return;
+    const ev: SecurityTelemetryEvent = {
+      kind: "security",
+      id: crypto.randomUUID(),
+      projectId: this.config.app.projectId,
+      eventType: input.eventType,
+      severity: input.severity,
+      actor: input.actor ? this.redactor.redactString(input.actor) : undefined,
+      ipHash: this.redactor.hashIp(input.ip),
+      path: input.path ? this.redactor.redactUrlPath(input.path) : undefined,
+      details: input.details ? (this.redactor.redactObject(input.details) as Record<string, unknown>) : undefined,
+      timestamp: Date.now(),
+    };
+    this.enqueue(ev);
+  }
+
   public async flush(): Promise<number> {
     if (this.flushing || this.queue.size === 0) return 0;
     this.flushing = true;
@@ -348,6 +418,7 @@ export class NodeWatchEngine {
         const items = this.queue.drain(this.config.performance.batchSize);
         if (items.length === 0) break;
         const batch = partitionEvents(items);
+        await this.plugins.runOnBeforeFlush(batch);
         await this.storage.writeBatch(batch);
         totalWritten += items.length;
       }
@@ -386,6 +457,7 @@ export class NodeWatchEngine {
     }
     this.retention.stop();
     await this.flush();
+    await this.plugins.shutdownAll();
     this.closed = true;
     await this.storage.close();
   }

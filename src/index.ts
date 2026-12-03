@@ -99,6 +99,7 @@ export { PostgresMonitorAdapter } from "./adapters/databases/postgres.js";
 export { getMongoCollectionSpecs } from "./storage/schemas/mongodb.js";
 export { getMysqlSchemaSql } from "./storage/schemas/mysql.js";
 export { getPostgresSchemaSql } from "./storage/schemas/postgres.js";
+export { PluginManager, type NodeWatchPlugin, type NodeWatchPluginContext } from "./plugins/manager.js";
 export { MongoStorageAdapter } from "./storage/mongodb/adapter.js";
 export { MysqlStorageAdapter } from "./storage/mysql/adapter.js";
 export { PostgresStorageAdapter } from "./storage/postgres/adapter.js";
@@ -127,6 +128,10 @@ export const trackJob = defaultClient.trackJob.bind(defaultClient);
 export const trackVisitor = defaultClient.trackVisitor.bind(defaultClient);
 export const trackEvent = defaultClient.trackEvent.bind(defaultClient);
 export const trackConversion = defaultClient.trackConversion.bind(defaultClient);
+export const use = defaultClient.use.bind(defaultClient);
+export const increment = defaultClient.increment.bind(defaultClient);
+export const gauge = defaultClient.gauge.bind(defaultClient);
+export const histogram = defaultClient.histogram.bind(defaultClient);
 export const getHealth = defaultClient.getHealth.bind(defaultClient);
 export const getDashboardUrl = defaultClient.getDashboardUrl.bind(defaultClient);
 export const getEngine = defaultClient.getEngine.bind(defaultClient);
@@ -155,6 +160,10 @@ const NodeWatch = {
   trackVisitor,
   trackEvent,
   trackConversion,
+  use,
+  increment,
+  gauge,
+  histogram,
   getHealth,
   getDashboardUrl,
   getEngine,

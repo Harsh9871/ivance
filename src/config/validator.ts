@@ -126,6 +126,7 @@ export function validateAndResolveConfig(
     server: raw.monitoring?.server ?? false,
     analytics: raw.monitoring?.analytics ?? false,
     jobs: raw.monitoring?.jobs ?? false,
+    security: raw.monitoring?.security ?? true,
   };
   for (const [k, v] of Object.entries(raw.monitoring ?? {})) {
     assertBoolean(v, `monitoring.${k}`);
@@ -227,6 +228,7 @@ export function validateAndResolveConfig(
     },
     telegram: raw.alerts?.telegram,
     email: raw.alerts?.email,
+    webhook: raw.alerts?.webhook,
   };
 
   // Performance validation
@@ -318,6 +320,7 @@ export function validateAndResolveConfig(
         "secret",
       ],
       captureIpHash: raw.security?.captureIpHash ?? true,
+      detectSuspiciousRequests: raw.security?.detectSuspiciousRequests ?? false,
     },
   };
 }

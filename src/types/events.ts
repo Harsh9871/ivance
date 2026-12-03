@@ -165,6 +165,35 @@ export interface AnalyticsTelemetryEvent {
   timestamp: number;
 }
 
+export type CustomMetricType = "counter" | "gauge" | "histogram";
+
+export interface CustomMetricEvent {
+  kind: "custom_metric";
+  id: string;
+  projectId: string;
+  name: string;
+  metricType: CustomMetricType;
+  value: number;
+  tags?: Record<string, string | number | boolean>;
+  timestamp: number;
+}
+
+export type SecurityEventType = "failed_login" | "suspicious_request" | "rate_limit" | "admin_audit";
+export type SecuritySeverity = "low" | "medium" | "high" | "critical";
+
+export interface SecurityTelemetryEvent {
+  kind: "security";
+  id: string;
+  projectId: string;
+  eventType: SecurityEventType;
+  severity: SecuritySeverity;
+  actor?: string;
+  ipHash?: string;
+  path?: string;
+  details?: Record<string, unknown>;
+  timestamp: number;
+}
+
 export type TelemetryEvent =
   | RequestTelemetryEvent
   | AppLogEvent
@@ -174,7 +203,9 @@ export type TelemetryEvent =
   | HealthSnapshot
   | SystemMetricSnapshot
   | JobTelemetryEvent
-  | AnalyticsTelemetryEvent;
+  | AnalyticsTelemetryEvent
+  | CustomMetricEvent
+  | SecurityTelemetryEvent;
 
 export interface TelemetryBatch {
   requests: RequestTelemetryEvent[];
@@ -186,4 +217,6 @@ export interface TelemetryBatch {
   systemMetrics: SystemMetricSnapshot[];
   jobs: JobTelemetryEvent[];
   analytics: AnalyticsTelemetryEvent[];
+  customMetrics: CustomMetricEvent[];
+  securityEvents: SecurityTelemetryEvent[];
 }

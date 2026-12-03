@@ -1,5 +1,5 @@
-import type { AnalyticsSummary, RequestMetricsSummary } from "../../types/adapters.js";
-import type { AnalyticsTelemetryEvent } from "../../types/events.js";
+import type { AnalyticsSummary, CustomMetricAggregation, CustomMetricsSummary, RequestMetricsSummary } from "../../types/adapters.js";
+import type { AnalyticsTelemetryEvent, CustomMetricEvent } from "../../types/events.js";
 
 export interface RawRequestMetricRow {
   timestamp: number;
@@ -204,5 +204,42 @@ export function aggregateAnalyticsEvents(
     topEvents,
     funnel,
     recent: sortedRecent,
+  };
+}
+
+export function aggregateCustomMetrics(
+  events: Array<Omit<CustomMetricEvent, "kind">>,
+  recentLimit = 100
+): CustomMetricsSummary {
+  const byName = new Map<string, CustomMetricAggregation>();
+  const sortedAsc = [...events].sort((a, b) => a.timestamp - b.timestamp);
+
+  for (const ev of sortedAsc) {
+    const key = `${ev.metricType}:${ev.name}`;
+    const existing = byName.get(key);
+    if (existing) {
+      existing.count++;
+      existing.sum = Number((existing.sum + ev.value).toFixed(4));
+      existing.latest = ev.value;
+      if (ev.value < existing.min) existing.min = ev.value;
+      if (ev.value > existing.max) existing.max = ev.value;
+      existing.avg = Number((existing.sum / existing.count).toFixed(4));
+    } else {
+      byName.set(key, {
+        name: ev.name,
+        metricType: ev.metricType,
+        count: 1,
+        sum: ev.value,
+        latest: ev.value,
+        min: ev.value,
+        max: ev.value,
+        avg: ev.value,
+      });
+    }
+  }
+
+  return {
+    series: Array.from(byName.values()),
+    recent: [...sortedAsc].reverse().slice(0, recentLimit),
   };
 }

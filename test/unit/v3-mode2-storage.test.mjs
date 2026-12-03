@@ -65,6 +65,8 @@ test("PostgresStorageAdapter initializes schema, runs migrations, writes batches
     systemMetrics: [],
     jobs: [],
     analytics: [{ kind: "analytics", id: "a1", projectId: cfg.app.projectId, visitorId: "v1", sessionId: "s1", eventType: "pageview", eventName: "/home", timestamp: 1000 }],
+    customMetrics: [],
+    securityEvents: [],
   });
 
   const metrics = await adapter.queryMetrics({ projectId: cfg.app.projectId, from: 0, to: 5000 });
@@ -233,6 +235,8 @@ test("MongoStorageAdapter creates collections/indexes/TTL, writes batches, and q
       { kind: "analytics", id: "a1", projectId: cfg.app.projectId, visitorId: "v1", sessionId: "s1", eventType: "pageview", eventName: "/start", timestamp: 1000 },
       { kind: "analytics", id: "a2", projectId: cfg.app.projectId, visitorId: "v1", sessionId: "s1", eventType: "conversion", eventName: "paid", value: 50, timestamp: 1100 },
     ],
+    customMetrics: [],
+    securityEvents: [],
   });
 
   const an = await adapter.queryAnalytics({ funnelSteps: ["/start", "paid"] });
