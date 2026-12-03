@@ -46,11 +46,14 @@ test("builtin mode mounts dashboard UI with watermark and authenticated APIs on 
       await fetch(`${baseUrl}/hello`);
       await nw.flush();
 
-      // Dashboard HTML shell + verify embedded JS parses cleanly
+      // Dashboard HTML shell + verify layout locks & embedded JS parses cleanly
       const htmlRes = await fetch(`${baseUrl}/_nodewatch`);
       assert.equal(htmlRes.status, 200);
       const html = await htmlRes.text();
       assert.match(html, /powered by node watch -Raithatha Harsh/);
+      assert.match(html, /justify-content:\s*center/);
+      assert.match(html, /align-items:\s*center/);
+      assert.match(html, /height:\s*100dvh/);
       const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
       assert.ok(scriptMatch && scriptMatch[1], "Expected inline dashboard <script>");
       new Function(scriptMatch[1]);
