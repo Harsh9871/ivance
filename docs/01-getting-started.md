@@ -3,7 +3,7 @@
 ## Installation
 
 ```bash
-npm install @harshraithatha/nodewatch
+npm install nodivance
 ```
 
 NodeWatch requires **Node.js `>= 20.11.0`** (`>= 22.5.0` or `24 LTS` recommended).
@@ -59,7 +59,7 @@ module.exports = {
 ## TypeScript Configuration (`nodewatch.config.ts`)
 
 ```typescript
-import { defineConfig } from "@harshraithatha/nodewatch";
+import { defineConfig } from "nodivance";
 
 export default defineConfig({
   app: {
