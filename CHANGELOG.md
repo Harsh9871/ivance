@@ -4,6 +4,11 @@ All notable changes to **NodeWatch** are documented in this file.
 
 The format follows [Semantic Versioning](https://semver.org/).
 
+## [4.1.1] - 2026-12-03
+
+### Changed
+- **npm Package Name**: Renamed public npm package to unscoped **`nodivance`** (`npm install nodivance`) and added `nodivance-agent` CLI alias alongside `nodewatch-agent`.
+
 ## [4.1.0] - 2026-12-03
 
 ### Added

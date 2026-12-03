@@ -5,7 +5,7 @@
 Extend NodeWatch with lifecycle plugins (`onInit`, `onEvent`, `onBeforeFlush`, `onShutdown`):
 
 ```typescript
-import NodeWatch from "@harshraithatha/nodewatch";
+import NodeWatch from "nodivance";
 
 await NodeWatch.use({
   name: "environment-tagger",
@@ -58,7 +58,7 @@ export default defineConfig({
 
 ```typescript
 import { Injectable, MiddlewareConsumer, Module, NestModule } from "@nestjs/common";
-import NodeWatch from "@harshraithatha/nodewatch";
+import NodeWatch from "nodivance";
 
 @Module({})
 export class AppModule implements NestModule {
