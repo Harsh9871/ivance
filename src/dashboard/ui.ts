@@ -151,6 +151,8 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
     <button data-tab="server">Server</button>
     <button data-tab="jobs">Jobs</button>
     <button data-tab="analytics">Analytics</button>
+    <button data-tab="custom">Custom Metrics</button>
+    <button data-tab="security">Security</button>
     <button data-tab="alerts">Alerts</button>
     <button data-tab="health">System Health</button>
   </nav>
@@ -402,6 +404,23 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
             localStorage.setItem("nw_funnel_steps", funnelStepsInput);
             void render();
           };
+        } else if (activeTab === "custom") {
+          const data = await apiGet("/custom-metrics" + q);
+          content.innerHTML =
+            '<div class="panel"><h3>Custom Metrics Summary</h3><table><thead><tr><th>Metric</th><th>Type</th><th>Count</th><th>Sum</th><th>Latest</th><th>Avg (Min / Max)</th></tr></thead><tbody>' +
+            ((data.series || []).map((m) =>
+              '<tr><td>' + esc(m.name) + '</td><td>' + esc(m.metricType) + '</td><td>' + m.count + '</td><td>' + m.sum + '</td><td>' + m.latest + '</td><td>' + m.avg + ' (' + m.min + ' / ' + m.max + ')</td></tr>'
+            ).join("") || '<tr><td colspan="6" style="color:var(--muted)">No custom metrics recorded yet.</td></tr>') +
+            '</tbody></table></div>';
+        } else if (activeTab === "security") {
+          const data = await apiGet("/security" + q);
+          content.innerHTML =
+            '<div class="panel"><h3>Security &amp; Audit Events</h3><table><thead><tr><th>Time</th><th>Type</th><th>Severity</th><th>Actor</th><th>Path</th><th>Details</th></tr></thead><tbody>' +
+            ((data.events || []).map((s) => {
+              const cls = s.severity === "critical" || s.severity === "high" ? "b-err" : s.severity === "medium" ? "b-warn" : "b-ok";
+              return '<tr><td>' + fmtTime(s.timestamp) + '</td><td>' + esc(s.eventType) + '</td><td><span class="badge ' + cls + '">' + esc(s.severity) + '</span></td><td>' + esc(s.actor || "-") + '</td><td>' + esc(s.path || "-") + '</td><td style="white-space:normal">' + esc(s.details ? JSON.stringify(s.details) : "-") + '</td></tr>';
+            }).join("") || '<tr><td colspan="6" style="color:var(--muted)">No security events recorded.</td></tr>') +
+            '</tbody></table></div>';
         } else if (activeTab === "alerts") {
           const data = await apiGet("/alerts" + q);
           content.innerHTML = '<div class="panel"><h3>Alerts History</h3><table><thead><tr><th>Fired</th><th>Rule</th><th>Severity</th><th>Metric</th><th>Status</th><th>Message</th></tr></thead><tbody>' +

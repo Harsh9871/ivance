@@ -4,15 +4,16 @@
 
 NodeWatch is a single-install npm package (`npm install nodewatch`) for monitoring application performance, structured logs, grouped errors, database health, and process health—with **zero mandatory Docker, Redis, Prometheus, or Grafana** and **zero mandatory runtime npm dependencies**.
 
-## Features (V1 – V3)
+## Features (V1 – V4)
 
-- **Framework-Independent**: First-class adapters for **Express**, **Fastify**, **Hono**, **Koa**, **NestJS**, and **Generic `node:http`**, plus manual instrumentation.
+- **Framework-Independent**: First-class adapters for **Express**, **Fastify**, **Hono**, **Koa**, **NestJS** (`nestjsMiddleware`, `nestjsInterceptor`), and **Generic `node:http`**, plus manual instrumentation.
 - **JS & TS Configuration**: Auto-discovers `nodewatch.config.js` or `nodewatch.config.ts` with `defineConfig()`, environment overrides, and `${ENV_VAR}` secret resolution.
 - **Dual-Mode Storage (SQLite + External DBs)**: Zero-config **SQLite** storage (`.nodewatch/nodewatch.db`, WAL mode) by default, plus optional live **PostgreSQL**, **MySQL**, and **MongoDB** monitoring storage adapters (`nw_*` tables/collections) with versioned migrations and retention cleanup.
 - **Read-Only Database Monitoring**: Optional multi-connection monitoring for **PostgreSQL**, **MySQL**, and **MongoDB** without touching business data.
 - **Ubuntu/Linux System Monitoring & Agent (`nodewatch-agent`)**: CPU, RAM, disk space, disk I/O, network RX/TX, and process monitoring via Linux `/proc` + standalone shipping agent CLI.
-- **Background Jobs & Threshold Alerts**: Track pending/completed/failed jobs & retries, and send cooldown-protected Telegram and SMTP Email alerts.
-- **Analytics, Funnels & Multi-Project Dashboard**: Track visitors, sessions, custom events, conversion funnels, searchable logs, error resolution workflows, and multiple remote projects.
+- **Background Jobs & Threshold Alerts**: Track pending/completed/failed jobs & retries, and send cooldown-protected Telegram, SMTP Email, and Webhook alerts.
+- **Analytics, Funnels, Custom Metrics & Security**: Track visitors, sessions, custom events, conversion funnels, counters/gauges/histograms, security/audit events, searchable logs, error resolution workflows, and multiple remote projects.
+- **Plugin Architecture**: Extend telemetry pipelines via `NodeWatch.use(plugin)`.
 - **Three Dashboard Modes**: `builtin` (responsive web UI + REST API), `api` (headless REST API for custom frontends), or `disabled`.
 - **Fail-Safe & Bounded Memory**: Bounded ring-buffer queue, batched async writes, configurable sampling, and automatic credential redaction.
 
@@ -120,7 +121,8 @@ export default defineConfig({
 5. [Dashboard, REST API & Operations](docs/05-dashboard-api-and-operations.md) (Dashboard modes, API reference, custom frontends, security, performance, troubleshooting, npm publishing)
 6. [Ubuntu Agent, Background Jobs & Alerts](docs/06-ubuntu-agent-jobs-alerts.md) (Linux `/proc` monitoring, `nodewatch-agent` systemd setup, `trackJob`, Telegram & SMTP Email alerts)
 7. [Analytics, Multi-Project & External Storage](docs/07-analytics-multi-project-external-storage.md) (Visitors, custom events, funnels, Mode 2 Postgres/MySQL/MongoDB storage)
-8. [Release Verification Log](docs/VERIFICATION.md) (Automated per-version test & benchmark records)
+8. [Plugins, Custom Metrics, Security & NestJS](docs/08-plugins-custom-metrics-security-nestjs.md) (`NodeWatch.use`, counters/gauges/histograms, security/audit events, NestJS, webhooks)
+9. [Release Verification Log](docs/VERIFICATION.md) (Automated per-version test & benchmark records)
 
 ## Benchmark
 
