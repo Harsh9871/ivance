@@ -5,7 +5,13 @@ import type {
   DbSlowQueryRecord,
 } from "../../types/adapters.js";
 import type { DatabaseMonitorConnectionConfig } from "../../types/config.js";
-import { buildConnectionOptions, loadOptionalPackage, sanitizeQueryFingerprint, wrapSqlClientMethods } from "./base.js";
+import {
+  buildConnectionOptions,
+  type DbQueryExecutionInfo,
+  loadOptionalPackage,
+  sanitizeQueryFingerprint,
+  wrapSqlClientMethods,
+} from "./base.js";
 
 export interface PgLikePool {
   query(sql: string, params?: unknown[]): Promise<{ rows: Array<Record<string, unknown>> }>;
@@ -28,7 +34,8 @@ export class PostgresMonitorAdapter implements DatabaseMonitorAdapter {
     private readonly config: DatabaseMonitorConnectionConfig,
     private readonly cwd: string,
     private readonly onSlowQuery?: (fingerprint: string, durationMs: number) => void,
-    private readonly moduleOverride?: PgModuleLike
+    private readonly moduleOverride?: PgModuleLike,
+    private readonly onQuery?: (info: DbQueryExecutionInfo) => void
   ) {}
 
   public async connect(): Promise<void> {
@@ -173,7 +180,8 @@ export class PostgresMonitorAdapter implements DatabaseMonitorAdapter {
       client as unknown as object,
       ["query"],
       this.config.slowQueryThresholdMs ?? 200,
-      (fp, dur) => this.onSlowQuery?.(fp, dur)
+      (fp, dur) => this.onSlowQuery?.(fp, dur),
+      this.onQuery
     ) as unknown as TClient;
   }
 

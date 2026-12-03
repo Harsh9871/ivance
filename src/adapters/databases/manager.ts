@@ -1,5 +1,6 @@
 import type { NodeWatchEngine } from "../../core/engine.js";
 import type { DatabaseMonitorAdapter } from "../../types/adapters.js";
+import { type DbQueryExecutionInfo, recordDatabaseQueryHit } from "./base.js";
 import { MongoMonitorAdapter } from "./mongodb.js";
 import { MysqlMonitorAdapter } from "./mysql.js";
 import { PostgresMonitorAdapter } from "./postgres.js";
@@ -12,17 +13,17 @@ export class DatabaseMonitorManager {
 
     for (const [connName, connCfg] of Object.entries(engine.config.database)) {
       if (!connCfg.enabled) continue;
-      const onSlowQuery = (fp: string, durationMs: number) => {
-        engine.recordDbSlowQuery(connName, fp, durationMs);
+      const onQuery = (info: DbQueryExecutionInfo) => {
+        recordDatabaseQueryHit(engine, connName, info);
       };
 
       let adapter: DatabaseMonitorAdapter;
       switch (connCfg.type) {
         case "postgres":
-          adapter = new PostgresMonitorAdapter(connName, connCfg, engine.config.cwd, onSlowQuery);
+          adapter = new PostgresMonitorAdapter(connName, connCfg, engine.config.cwd, undefined, undefined, onQuery);
           break;
         case "mysql":
-          adapter = new MysqlMonitorAdapter(connName, connCfg, engine.config.cwd, onSlowQuery);
+          adapter = new MysqlMonitorAdapter(connName, connCfg, engine.config.cwd, undefined, undefined, onQuery);
           break;
         case "mongodb":
           adapter = new MongoMonitorAdapter(connName, connCfg, engine.config.cwd);

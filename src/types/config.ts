@@ -39,6 +39,7 @@ export interface DatabaseMonitorConnectionConfig {
   ssl?: boolean | Record<string, unknown>;
   pollIntervalMs?: number;
   slowQueryThresholdMs?: number;
+  logQueries?: boolean;
   enabled?: boolean;
 }
 
@@ -184,7 +185,7 @@ export interface ResolvedNodeWatchConfig {
     host: string;
     auth?: DashboardAuthConfig;
   };
-  database: Record<string, Required<Pick<DatabaseMonitorConnectionConfig, "type" | "pollIntervalMs" | "slowQueryThresholdMs" | "enabled">> & DatabaseMonitorConnectionConfig>;
+  database: Record<string, Required<Pick<DatabaseMonitorConnectionConfig, "type" | "pollIntervalMs" | "slowQueryThresholdMs" | "logQueries" | "enabled">> & DatabaseMonitorConnectionConfig>;
   monitoring: Required<MonitoringModulesConfig>;
   server: {
     pollIntervalMs: number;

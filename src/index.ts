@@ -91,7 +91,7 @@ export type { FastifyPlugin } from "./adapters/frameworks/fastify.js";
 export type { HonoMiddleware } from "./adapters/frameworks/hono.js";
 export type { KoaMiddleware, NodeHttpRequestHandler } from "./adapters/frameworks/node-http.js";
 
-export { sanitizeQueryFingerprint } from "./adapters/databases/base.js";
+export { sanitizeQueryFingerprint, type DbQueryExecutionInfo } from "./adapters/databases/base.js";
 export { DatabaseMonitorManager } from "./adapters/databases/manager.js";
 export { MongoMonitorAdapter } from "./adapters/databases/mongodb.js";
 export { MysqlMonitorAdapter } from "./adapters/databases/mysql.js";
