@@ -3,6 +3,7 @@ import type { HealthCollector } from "../collectors/health-collector.js";
 import { sanitizeConfigForDisplay } from "../config/env.js";
 import type { NodeWatchEngine } from "../core/engine.js";
 import { renderDashboardHtml } from "../dashboard/ui.js";
+import type { AlertStatus, JobStatus, SystemMetricSnapshot } from "../types/events.js";
 import type { LogLevel } from "../types/config.js";
 import { isAuthorizedRequest } from "./auth.js";
 
@@ -16,7 +17,7 @@ function jsonResponse(
     "cache-control": "no-store",
     "access-control-allow-origin": "*",
     "access-control-allow-headers": "Content-Type, Authorization, X-NodeWatch-Key",
-    "access-control-allow-methods": "GET, OPTIONS",
+    "access-control-allow-methods": "GET, POST, OPTIONS",
     ...extraHeaders,
   };
   return {
@@ -201,6 +202,70 @@ export function createDashboardRouter(
           engine.storage.queryDbSlowQueries({ projectId, from, to, limit, connectionName }),
         ]);
         return jsonResponse(200, { metrics, slowQueries });
+      }
+
+      if (apiPath === "/server") {
+        const serverId = sp.get("serverId") || undefined;
+        const history = await engine.storage.querySystemMetrics({ projectId, serverId, from, to, limit });
+        return jsonResponse(200, {
+          latest: history[0] ?? null,
+          history: [...history].reverse(),
+        });
+      }
+
+      if (apiPath === "/jobs") {
+        const statusParam = sp.get("status") as JobStatus | null;
+        const summary = await engine.storage.queryJobs({
+          projectId,
+          from,
+          to,
+          limit,
+          status: statusParam || undefined,
+          queueName: sp.get("queueName") || undefined,
+          jobName: sp.get("jobName") || undefined,
+        });
+        return jsonResponse(200, summary);
+      }
+
+      if (apiPath === "/alerts") {
+        const statusParam = sp.get("status") as AlertStatus | null;
+        const alerts = await engine.storage.queryAlerts({
+          projectId,
+          from,
+          to,
+          limit,
+          status: statusParam || undefined,
+        });
+        return jsonResponse(200, { alerts });
+      }
+
+      if (apiPath === "/ingest/system" && req.method === "POST") {
+        const parsedBody = req.body ? (JSON.parse(req.body) as {
+          project?: { id?: string; name?: string; environment?: string; serverId?: string };
+          metrics?: Array<Omit<SystemMetricSnapshot, "kind" | "id" | "projectId">>;
+        }) : null;
+        if (!parsedBody || !Array.isArray(parsedBody.metrics)) {
+          return jsonResponse(400, { error: "Invalid payload: expected { metrics: [...] }" });
+        }
+
+        const targetProjectId = parsedBody.project?.id || projectId;
+        const now = Date.now();
+        if (parsedBody.project?.id && parsedBody.project?.name) {
+          await engine.storage.upsertProject({
+            id: targetProjectId,
+            name: parsedBody.project.name,
+            environment: parsedBody.project.environment || "production",
+            serverId: parsedBody.project.serverId || "remote-agent",
+            createdAt: now,
+            lastSeenAt: now,
+          });
+        }
+
+        for (const m of parsedBody.metrics) {
+          engine.recordSystemMetric({ ...m, projectId: targetProjectId });
+        }
+        await engine.flush();
+        return jsonResponse(200, { accepted: parsedBody.metrics.length });
       }
 
       if (apiPath === "/config") {

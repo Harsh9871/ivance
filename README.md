@@ -4,12 +4,14 @@
 
 NodeWatch is a single-install npm package (`npm install nodewatch`) for monitoring application performance, structured logs, grouped errors, database health, and process health—with **zero mandatory Docker, Redis, Prometheus, or Grafana** and **zero mandatory runtime npm dependencies**.
 
-## Features (V1)
+## Features (V1 & V2)
 
 - **Framework-Independent**: First-class adapters for **Express**, **Fastify**, **Hono**, **Koa**, **NestJS**, and **Generic `node:http`**, plus manual instrumentation.
 - **JS & TS Configuration**: Auto-discovers `nodewatch.config.js` or `nodewatch.config.ts` with `defineConfig()`, environment overrides, and `${ENV_VAR}` secret resolution.
 - **Zero-Config SQLite Storage (Mode 1)**: Stores telemetry locally in `.nodewatch/nodewatch.db` (WAL mode) with versioned migrations and automatic retention cleanup (`"7d"` default). Predefined schemas for **Mode 2** (PostgreSQL, MySQL, MongoDB) are also included.
 - **Read-Only Database Monitoring**: Optional multi-connection monitoring for **PostgreSQL**, **MySQL**, and **MongoDB** without touching business data.
+- **Ubuntu/Linux System Monitoring & Agent (`nodewatch-agent`)**: CPU, RAM, disk space, disk I/O, network RX/TX, and process monitoring via Linux `/proc` + standalone shipping agent CLI.
+- **Background Jobs & Threshold Alerts**: Track pending/completed/failed jobs & retries, and send cooldown-protected Telegram and SMTP Email alerts.
 - **Three Dashboard Modes**: `builtin` (responsive web UI + REST API), `api` (headless REST API for custom frontends), or `disabled`.
 - **Fail-Safe & Bounded Memory**: Bounded ring-buffer queue, batched async writes, configurable sampling, and automatic credential redaction.
 
@@ -115,6 +117,7 @@ export default defineConfig({
 3. [Database Monitoring Setup & Permissions](docs/03-database-monitoring.md) (PostgreSQL, MySQL, MongoDB)
 4. [Internal Storage Modes & Schemas](docs/04-storage-and-schemas.md) (SQLite Mode 1, PostgreSQL/MySQL/MongoDB Mode 2 schemas, migrations, backup & retention)
 5. [Dashboard, REST API & Operations](docs/05-dashboard-api-and-operations.md) (Dashboard modes, API reference, custom frontends, security, performance, troubleshooting, npm publishing)
+6. [Ubuntu Agent, Background Jobs & Alerts](docs/06-ubuntu-agent-jobs-alerts.md) (Linux `/proc` monitoring, `nodewatch-agent` systemd setup, `trackJob`, Telegram & SMTP Email alerts)
 
 ## Benchmark
 
