@@ -1,0 +1,157 @@
+export type LogLevel = "debug" | "info" | "warn" | "error" | "fatal";
+
+export type DashboardMode = "builtin" | "api" | "disabled";
+
+export type DatabaseType = "postgres" | "mysql" | "mongodb";
+
+export type StorageType = "sqlite" | DatabaseType;
+
+export interface AppConfig {
+  name: string;
+  environment?: string;
+  projectId?: string;
+  serverId?: string;
+}
+
+export interface DashboardAuthConfig {
+  apiKey?: string;
+  username?: string;
+  password?: string;
+}
+
+export interface DashboardConfig {
+  enabled?: boolean;
+  mode?: DashboardMode;
+  basePath?: string;
+  port?: number;
+  host?: string;
+  auth?: DashboardAuthConfig;
+}
+
+export interface DatabaseMonitorConnectionConfig {
+  type: DatabaseType;
+  connectionString?: string;
+  host?: string;
+  port?: number;
+  database?: string;
+  user?: string;
+  password?: string;
+  ssl?: boolean | Record<string, unknown>;
+  pollIntervalMs?: number;
+  slowQueryThresholdMs?: number;
+  enabled?: boolean;
+}
+
+export interface MonitoringModulesConfig {
+  logs?: boolean;
+  errors?: boolean;
+  apiMetrics?: boolean;
+  database?: boolean;
+  server?: boolean;
+  analytics?: boolean;
+  jobs?: boolean;
+}
+
+export interface StorageConfig {
+  type?: StorageType;
+  /** Mode 1 SQLite path (default: ".nodewatch/nodewatch.db") */
+  path?: string;
+  /** Mode 2 external database connection string */
+  connectionString?: string;
+  host?: string;
+  port?: number;
+  database?: string;
+  user?: string;
+  password?: string;
+  ssl?: boolean | Record<string, unknown>;
+  /** Mode 2 table/collection prefix (default: "nw_") */
+  tablePrefix?: string;
+  /** Automatically run schema migrations on startup (default: true) */
+  autoMigrate?: boolean;
+  /** Data retention period e.g. "7d", "24h", "30d" (default: "7d") */
+  retention?: string;
+}
+
+export interface PerformanceConfig {
+  maxQueueSize?: number;
+  flushIntervalMs?: number;
+  batchSize?: number;
+  sampleRate?: number;
+  slowRequestMs?: number;
+  healthIntervalMs?: number;
+}
+
+export interface SecurityConfig {
+  redactHeaders?: string[];
+  redactBodyFields?: string[];
+  redactQueryParams?: string[];
+  captureIpHash?: boolean;
+}
+
+export interface NodeWatchConfig {
+  app?: AppConfig;
+  dashboard?: DashboardConfig;
+  database?: Record<string, DatabaseMonitorConnectionConfig>;
+  monitoring?: MonitoringModulesConfig;
+  storage?: StorageConfig;
+  performance?: PerformanceConfig;
+  security?: SecurityConfig;
+  /** Optional environment-specific overrides keyed by NODE_ENV / app.environment */
+  env?: Record<string, Partial<Omit<NodeWatchConfig, "env">>>;
+}
+
+export interface InitOptions extends NodeWatchConfig {
+  /** Explicit path to nodewatch.config.js or nodewatch.config.ts */
+  configPath?: string;
+  /** Working directory for config auto-discovery and default .nodewatch/ storage */
+  cwd?: string;
+  /** Disable global uncaughtException / unhandledRejection hooks (useful in tests) */
+  captureProcessErrors?: boolean;
+}
+
+export interface ResolvedNodeWatchConfig {
+  cwd: string;
+  configFilePath?: string;
+  captureProcessErrors: boolean;
+  app: {
+    name: string;
+    environment: string;
+    projectId: string;
+    serverId: string;
+  };
+  dashboard: {
+    enabled: boolean;
+    mode: DashboardMode;
+    basePath: string;
+    port?: number;
+    host: string;
+    auth?: DashboardAuthConfig;
+  };
+  database: Record<string, Required<Pick<DatabaseMonitorConnectionConfig, "type" | "pollIntervalMs" | "slowQueryThresholdMs" | "enabled">> & DatabaseMonitorConnectionConfig>;
+  monitoring: Required<MonitoringModulesConfig>;
+  storage: {
+    type: StorageType;
+    path: string;
+    logsDir: string;
+    connectionString?: string;
+    host?: string;
+    port?: number;
+    database?: string;
+    user?: string;
+    password?: string;
+    ssl?: boolean | Record<string, unknown>;
+    tablePrefix: string;
+    autoMigrate: boolean;
+    retention: string;
+    retentionMs: number;
+  };
+  performance: Required<PerformanceConfig>;
+  security: Required<SecurityConfig>;
+}
+
+/**
+ * Helper for TypeScript and JavaScript configurations with full IDE autocomplete.
+ */
+export function defineConfig(config: NodeWatchConfig): NodeWatchConfig {
+  return config;
+}
