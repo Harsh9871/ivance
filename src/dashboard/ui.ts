@@ -1111,6 +1111,16 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
               '<div class="panel-head"><h3>Database Latency History</h3><div class="legend"><span class="chart-readout" id="chart-db-readout">Hover chart to inspect probe latency</span><span class="legend-item"><span class="legend-swatch" style="background:#38bdf8"></span>Latency (ms)</span></div></div>' +
               renderInteractiveChart("chart-db", dbHistory, [{ key: "latencyMs", label: "Latency", color: "#38bdf8" }], { suffix: "ms", timeKey: "timestamp", fillArea: true }) +
             '</div>' +
+            '<div class="panel">' +
+              '<div class="panel-head"><h3>Executed Query Log (' + (data.queryLogs || []).length + ')</h3><button class="btn-subtle" data-jump-tab="logs">Open Full Logs</button></div>' +
+              '<table><thead><tr><th>Time</th><th>Connection</th><th>Status</th><th>Duration</th><th>Trace</th><th>Query</th></tr></thead><tbody>' +
+              ((data.queryLogs || []).map((ql) => {
+                const stCls = !ql.ok ? "b-err" : ql.slow ? "b-warn" : "b-ok";
+                const stText = !ql.ok ? "ERR" : ql.slow ? "SLOW" : "OK";
+                const trCell = ql.traceId ? '<button class="btn-link" data-trace-jump="' + esc(ql.traceId) + '">' + esc(String(ql.traceId).slice(0, 10)) + '</button>' : '<span class="mono" style="color:var(--dim)">-</span>';
+                return '<tr><td class="mono">' + fmtTime(ql.timestamp) + '</td><td class="mono">' + esc(ql.connectionName) + '</td><td><span class="badge ' + stCls + '">' + stText + '</span></td><td class="mono">' + ql.durationMs + ' ms</td><td>' + trCell + '</td><td class="mono" style="white-space:normal">' + esc(ql.fingerprint) + (ql.error ? '<div style="color:#f87171;font-size:11px;margin-top:2px">' + esc(ql.error) + '</div>' : '') + '</td></tr>';
+              }).join("") || '<tr><td colspan="6" class="empty">No executed queries captured yet. Wrap your client with NodeWatch.instrumentDatabase(connName, client) or call NodeWatch.trackQuery(...).</td></tr>') +
+              '</tbody></table></div>' +
             '<div class="panel"><h3>Recent Slow Queries</h3><table><thead><tr><th>Time</th><th>Connection</th><th>Duration</th><th>Fingerprint</th></tr></thead><tbody>' +
             ((data.slowQueries || []).map((qItem) =>
               '<tr><td class="mono">' + fmtTime(qItem.timestamp) + '</td><td class="mono">' + esc(qItem.connectionName) + '</td><td class="mono"><span class="badge b-warn">' + qItem.durationMs + ' ms</span></td><td class="mono" style="white-space:normal">' + esc(qItem.fingerprint) + '</td></tr>'

@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { recordDatabaseQueryHit, sanitizeQueryFingerprint } from "./adapters/databases/base.js";
 import { DatabaseMonitorManager } from "./adapters/databases/manager.js";
 import type { AdapterOptions, DashboardRequestHandler, EngineAccessor } from "./adapters/frameworks/base.js";
 import { createDashboardRouter } from "./api/router.js";
@@ -207,13 +208,22 @@ export class NodeWatchClient {
     this.engine?.captureError(err, context);
   }
 
-  public trackQuery(connectionName: string, queryOrFingerprint: string, durationMs: number): void {
+  public trackQuery(
+    connectionName: string,
+    queryOrFingerprint: string,
+    durationMs: number,
+    options?: { ok?: boolean; error?: string }
+  ): void {
     const engine = this.engine;
     if (!engine) return;
     const threshold = engine.config.database[connectionName]?.slowQueryThresholdMs ?? 200;
-    if (durationMs >= threshold) {
-      engine.recordDbSlowQuery(connectionName, queryOrFingerprint, durationMs);
-    }
+    recordDatabaseQueryHit(engine, connectionName, {
+      fingerprint: sanitizeQueryFingerprint(queryOrFingerprint),
+      durationMs,
+      isSlow: durationMs >= threshold,
+      ok: options?.ok ?? true,
+      error: options?.error,
+    });
   }
 
   public instrumentDatabase<TClient>(connectionName: string, client: TClient): TClient {

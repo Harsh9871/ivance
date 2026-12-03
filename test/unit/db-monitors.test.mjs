@@ -6,6 +6,7 @@ import test from "node:test";
 import {
   MongoMonitorAdapter,
   MysqlMonitorAdapter,
+  NodeWatchClient,
   NodeWatchEngine,
   PostgresMonitorAdapter,
   sanitizeQueryFingerprint,
@@ -186,6 +187,58 @@ test("Missing optional DB driver never crashes app and reports redacted down sta
     assert.match(metrics[0].error ?? "", /postgres:\/\/\*\*\*@db:5432\/app/);
     await engine.shutdown();
   } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("instrumentDatabase and trackQuery log all query hits (fast, slow, and failed) and expose queryLogs", async () => {
+  const dir = makeTempDir("nw-db-qlog-");
+  const nw = new NodeWatchClient();
+  try {
+    await nw.init({
+      cwd: dir,
+      captureProcessErrors: false,
+      app: { name: "db-query-log-test" },
+      monitoring: { database: true, logs: true },
+      database: {
+        bjv: {
+          type: "postgres",
+          host: "127.0.0.1",
+          port: 5432,
+          database: "bjv",
+          slowQueryThresholdMs: 25,
+          logQueries: true,
+        },
+      },
+      dashboard: { enabled: true, mode: "builtin", basePath: "/_nodewatch" },
+    });
+
+    const pool = nw.instrumentDatabase("bjv", {
+      async query(sql) {
+        if (sql.includes("fail_me")) {
+          throw new Error("relation missing");
+        }
+        return { rows: [{ ok: 1 }] };
+      },
+    });
+
+    await pool.query("SELECT * FROM users WHERE id = 42");
+    nw.trackQuery("bjv", "SELECT * FROM orders WHERE total > 500", 48.5);
+    await assert.rejects(() => pool.query("SELECT * FROM fail_me"), /relation missing/);
+    await nw.flush();
+
+    const engine = nw.getEngine();
+    const logs = await engine.storage.queryLogs({});
+    assert.equal(logs.total, 3);
+    assert.ok(logs.items.some((l) => l.level === "info" && l.message.includes("SELECT * FROM users WHERE id = ?")));
+    assert.ok(logs.items.some((l) => l.level === "warn" && l.message.includes("[SLOW]") && l.meta?.slow === true));
+    assert.ok(logs.items.some((l) => l.level === "error" && l.meta?.ok === false && String(l.meta?.error).includes("relation missing")));
+
+    const dbRes = await engine.storage.queryDbSlowQueries({ connectionName: "bjv" });
+    assert.equal(dbRes.length, 1);
+    assert.equal(dbRes[0].fingerprint, "SELECT * FROM orders WHERE total > ?");
+  } finally {
+    await nw.shutdown();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
