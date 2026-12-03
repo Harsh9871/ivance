@@ -99,6 +99,9 @@ export { PostgresMonitorAdapter } from "./adapters/databases/postgres.js";
 export { getMongoCollectionSpecs } from "./storage/schemas/mongodb.js";
 export { getMysqlSchemaSql } from "./storage/schemas/mysql.js";
 export { getPostgresSchemaSql } from "./storage/schemas/postgres.js";
+export { MongoStorageAdapter } from "./storage/mongodb/adapter.js";
+export { MysqlStorageAdapter } from "./storage/mysql/adapter.js";
+export { PostgresStorageAdapter } from "./storage/postgres/adapter.js";
 export { SqliteStorageAdapter } from "./storage/sqlite/adapter.js";
 
 export { NodeWatchClient } from "./sdk.js";
