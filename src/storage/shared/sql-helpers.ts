@@ -7,12 +7,14 @@ import type {
   AlertRecord,
   AnalyticsTelemetryEvent,
   AppLogEvent,
+  CustomMetricEvent,
   DbMetricSnapshot,
   DbSlowQueryEvent,
   HealthSnapshot,
   JobTelemetryEvent,
   ProjectRegistration,
   RequestTelemetryEvent,
+  SecurityTelemetryEvent,
   SystemMetricSnapshot,
 } from "../../types/events.js";
 
@@ -267,6 +269,32 @@ export function mapAnalyticsRow(r: Record<string, unknown>): Omit<AnalyticsTelem
     referrer: r.referrer ? String(r.referrer) : undefined,
     value: r.value !== null && r.value !== undefined ? Number(r.value) : undefined,
     meta: parseJsonMaybe(r.meta_json),
+    timestamp: Number(r.timestamp),
+  };
+}
+
+export function mapCustomMetricRow(r: Record<string, unknown>): Omit<CustomMetricEvent, "kind"> {
+  return {
+    id: String(r.id),
+    projectId: String(r.project_id),
+    name: String(r.name),
+    metricType: String(r.metric_type) as CustomMetricEvent["metricType"],
+    value: Number(r.value),
+    tags: parseJsonMaybe(r.tags_json) as CustomMetricEvent["tags"],
+    timestamp: Number(r.timestamp),
+  };
+}
+
+export function mapSecurityEventRow(r: Record<string, unknown>): Omit<SecurityTelemetryEvent, "kind"> {
+  return {
+    id: String(r.id),
+    projectId: String(r.project_id),
+    eventType: String(r.event_type) as SecurityTelemetryEvent["eventType"],
+    severity: String(r.severity) as SecurityTelemetryEvent["severity"],
+    actor: r.actor ? String(r.actor) : undefined,
+    ipHash: r.ip_hash ? String(r.ip_hash) : undefined,
+    path: r.path ? String(r.path) : undefined,
+    details: parseJsonMaybe(r.details_json),
     timestamp: Number(r.timestamp),
   };
 }

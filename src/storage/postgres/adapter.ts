@@ -4,6 +4,8 @@ import type {
   AlertQuery,
   AnalyticsQuery,
   AnalyticsSummary,
+  CustomMetricsQuery,
+  CustomMetricsSummary,
   DbStatsQuery,
   ErrorEventRecord,
   ErrorGroupRecord,
@@ -16,6 +18,7 @@ import type {
   PaginationFilter,
   RequestMetricsSummary,
   RequestQuery,
+  SecurityEventsQuery,
   StorageAdapter,
   SystemMetricsQuery,
 } from "../../types/adapters.js";
@@ -28,14 +31,16 @@ import type {
   HealthSnapshot,
   ProjectRegistration,
   RequestTelemetryEvent,
+  SecurityTelemetryEvent,
   SystemMetricSnapshot,
   TelemetryBatch,
 } from "../../types/events.js";
 import { getPostgresSchemaSql } from "../schemas/postgres.js";
-import { aggregateAnalyticsEvents, aggregateRequestMetrics } from "../shared/metrics-aggregator.js";
+import { aggregateAnalyticsEvents, aggregateCustomMetrics, aggregateRequestMetrics } from "../shared/metrics-aggregator.js";
 import {
   mapAlertRow,
   mapAnalyticsRow,
+  mapCustomMetricRow,
   mapDbMetricRow,
   mapDbSlowQueryRow,
   mapErrorEventRow,
@@ -45,6 +50,7 @@ import {
   mapLogRow,
   mapProjectRow,
   mapRequestRow,
+  mapSecurityEventRow,
   mapSystemRow,
   SqlParamBuilder,
 } from "../shared/sql-helpers.js";
@@ -130,6 +136,7 @@ export class PostgresStorageAdapter implements StorageAdapter {
         { version: 1, name: "001_initial_schema" },
         { version: 2, name: "002_v2_infrastructure" },
         { version: 3, name: "003_v3_analytics" },
+        { version: 4, name: "004_v4_ecosystem" },
       ];
       let currentVersion = Math.max(0, ...seen);
       for (const m of migrations) {
@@ -290,6 +297,22 @@ export class PostgresStorageAdapter implements StorageAdapter {
             a.id, a.projectId, a.visitorId, a.sessionId, a.eventType, a.eventName,
             a.path ?? null, a.referrer ?? null, a.value ?? null, a.meta ? JSON.stringify(a.meta) : null, a.timestamp,
           ]
+        );
+      }
+
+      for (const m of batch.customMetrics ?? []) {
+        await client.query(
+          `INSERT INTO ${this.p}custom_metrics (id, project_id, name, metric_type, value, tags_json, timestamp)
+           VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+          [m.id, m.projectId, m.name, m.metricType, m.value, m.tags ? JSON.stringify(m.tags) : null, m.timestamp]
+        );
+      }
+
+      for (const s of batch.securityEvents ?? []) {
+        await client.query(
+          `INSERT INTO ${this.p}security_events (id, project_id, event_type, severity, actor, ip_hash, path, details_json, timestamp)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+          [s.id, s.projectId, s.eventType, s.severity, s.actor ?? null, s.ipHash ?? null, s.path ?? null, s.details ? JSON.stringify(s.details) : null, s.timestamp]
         );
       }
 
@@ -561,6 +584,34 @@ export class PostgresStorageAdapter implements StorageAdapter {
     return aggregateAnalyticsEvents(res.rows.map(mapAnalyticsRow), filter.funnelSteps ?? [], filter.limit ?? 50);
   }
 
+  public async queryCustomMetrics(filter: CustomMetricsQuery): Promise<CustomMetricsSummary> {
+    const qb = new SqlParamBuilder("dollar");
+    qb.addTimeWindow(filter);
+    if (filter.name) qb.add("name = ?", filter.name);
+    if (filter.metricType) qb.add("metric_type = ?", filter.metricType);
+    const res = await this.ensurePool().query(
+      `SELECT id, project_id, name, metric_type, value, tags_json, timestamp
+       FROM ${this.p}custom_metrics ${qb.whereSql()} ORDER BY timestamp ASC`,
+      qb.values()
+    );
+    return aggregateCustomMetrics(res.rows.map(mapCustomMetricRow), filter.limit ?? 100);
+  }
+
+  public async querySecurityEvents(filter: SecurityEventsQuery): Promise<Array<Omit<SecurityTelemetryEvent, "kind">>> {
+    const limit = Math.min(500, Math.max(1, filter.limit ?? 100));
+    const qb = new SqlParamBuilder("dollar");
+    qb.addTimeWindow(filter);
+    if (filter.eventType) qb.add("event_type = ?", filter.eventType);
+    const where = qb.whereSql();
+    const { limitPh, values } = qb.nextLimitOffset(limit);
+    const res = await this.ensurePool().query(
+      `SELECT id, project_id, event_type, severity, actor, ip_hash, path, details_json, timestamp
+       FROM ${this.p}security_events ${where} ORDER BY timestamp DESC LIMIT ${limitPh}`,
+      values
+    );
+    return res.rows.map(mapSecurityEventRow);
+  }
+
   public async pruneBefore(cutoffEpochMs: number): Promise<{ deletedRows: number }> {
     const pool = this.ensurePool();
     let deletedRows = 0;
@@ -574,6 +625,8 @@ export class PostgresStorageAdapter implements StorageAdapter {
       "system_metrics",
       "job_events",
       "analytics_events",
+      "custom_metrics",
+      "security_events",
     ];
     for (const t of tables) {
       const r = await pool.query(`DELETE FROM ${this.p}${t} WHERE timestamp < $1`, [cutoffEpochMs]);

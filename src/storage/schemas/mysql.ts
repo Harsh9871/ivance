@@ -196,5 +196,31 @@ CREATE TABLE IF NOT EXISTS ${prefix}analytics_events (
   INDEX idx_${prefix}an_proj_name_ts (project_id, event_name, timestamp DESC),
   CONSTRAINT fk_${prefix}an_project FOREIGN KEY (project_id) REFERENCES ${prefix}projects(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS ${prefix}custom_metrics (
+  id VARCHAR(64) PRIMARY KEY,
+  project_id VARCHAR(64) NOT NULL,
+  name VARCHAR(128) NOT NULL,
+  metric_type VARCHAR(24) NOT NULL,
+  value DOUBLE NOT NULL,
+  tags_json JSON,
+  timestamp BIGINT NOT NULL,
+  INDEX idx_${prefix}cm_proj_name_ts (project_id, name, timestamp DESC),
+  CONSTRAINT fk_${prefix}cm_project FOREIGN KEY (project_id) REFERENCES ${prefix}projects(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS ${prefix}security_events (
+  id VARCHAR(64) PRIMARY KEY,
+  project_id VARCHAR(64) NOT NULL,
+  event_type VARCHAR(32) NOT NULL,
+  severity VARCHAR(16) NOT NULL,
+  actor VARCHAR(255),
+  ip_hash VARCHAR(64),
+  path VARCHAR(1024),
+  details_json JSON,
+  timestamp BIGINT NOT NULL,
+  INDEX idx_${prefix}sec_proj_ts (project_id, timestamp DESC),
+  CONSTRAINT fk_${prefix}sec_project FOREIGN KEY (project_id) REFERENCES ${prefix}projects(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 `.trim();
 }

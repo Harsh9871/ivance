@@ -23,6 +23,7 @@ import { HealthCollector, type LiveHealthReport } from "./collectors/health-coll
 import { recordJobEvent, type RecordJobInput, trackJobExecution, type TrackJobOptions } from "./collectors/job-collector.js";
 import { SystemCollector } from "./collectors/system-collector.js";
 import { NodeWatchEngine } from "./core/engine.js";
+import type { NodeWatchPlugin } from "./plugins/manager.js";
 import type { InitOptions, LogLevel } from "./types/config.js";
 
 export class NodeWatchClient {
@@ -34,6 +35,7 @@ export class NodeWatchClient {
   private dashboardHandler: DashboardRequestHandler | null = null;
   private dashboardServer: StandaloneDashboardServer | null = null;
   private dbManager: { start(): Promise<void>; stop(): Promise<void>; instrumentClient<T>(name: string, client: T): T } | null = null;
+  private readonly pendingPlugins: NodeWatchPlugin[] = [];
   private initGeneration = 0;
 
   private readonly accessor: EngineAccessor = {
@@ -90,6 +92,10 @@ export class NodeWatchClient {
   }
 
   protected async onEngineReady(engine: NodeWatchEngine): Promise<void> {
+    for (const plugin of this.pendingPlugins) {
+      await engine.usePlugin(plugin);
+    }
+
     if (engine.config.monitoring.server) {
       this.systemCollector = SystemCollector.attachToEngine(engine);
       this.systemCollector.start();
@@ -211,6 +217,28 @@ export class NodeWatchClient {
       return fn();
     }
     return trackJobExecution(this.engine, jobName, fn, options);
+  }
+
+  public async use(plugin: NodeWatchPlugin): Promise<NodeWatchClient> {
+    if (!this.pendingPlugins.some((p) => p.name === plugin.name)) {
+      this.pendingPlugins.push(plugin);
+    }
+    if (this.engine) {
+      await this.engine.usePlugin(plugin);
+    }
+    return this;
+  }
+
+  public increment(name: string, value = 1, tags?: Record<string, string | number | boolean>): void {
+    this.engine?.recordCustomMetric(name, value, "counter", tags);
+  }
+
+  public gauge(name: string, value: number, tags?: Record<string, string | number | boolean>): void {
+    this.engine?.recordCustomMetric(name, value, "gauge", tags);
+  }
+
+  public histogram(name: string, value: number, tags?: Record<string, string | number | boolean>): void {
+    this.engine?.recordCustomMetric(name, value, "histogram", tags);
   }
 
   public trackVisitor(input: {

@@ -98,5 +98,20 @@ export function getMongoCollectionSpecs(prefix = "nw_"): MongoCollectionSpec[] {
         { keys: { expiresAt: 1 }, expireAfterSeconds: 0 },
       ],
     },
+    {
+      collection: `${prefix}custom_metrics`,
+      indexes: [
+        { keys: { projectId: 1, name: 1, timestamp: -1 } },
+        { keys: { expiresAt: 1 }, expireAfterSeconds: 0 },
+      ],
+    },
+    {
+      collection: `${prefix}security_events`,
+      indexes: [
+        { keys: { projectId: 1, timestamp: -1 } },
+        { keys: { projectId: 1, eventType: 1, timestamp: -1 } },
+        { keys: { expiresAt: 1 }, expireAfterSeconds: 0 },
+      ],
+    },
   ];
 }
