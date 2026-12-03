@@ -1,6 +1,45 @@
 import { createRequire } from "node:module";
 import path from "node:path";
+import type { NodeWatchEngine } from "../../core/engine.js";
 import type { DatabaseMonitorConnectionConfig } from "../../types/config.js";
+
+export interface DbQueryExecutionInfo {
+  fingerprint: string;
+  durationMs: number;
+  isSlow: boolean;
+  ok: boolean;
+  error?: string;
+}
+
+export function recordDatabaseQueryHit(
+  engine: NodeWatchEngine,
+  connectionName: string,
+  info: DbQueryExecutionInfo
+): void {
+  const connCfg = engine.config.database[connectionName];
+  const threshold = connCfg?.slowQueryThresholdMs ?? 200;
+  const shouldLog = connCfg?.logQueries ?? true;
+  const durationMs = Number(info.durationMs.toFixed(2));
+  const isSlow = info.isSlow || durationMs >= threshold;
+
+  if (isSlow) {
+    engine.recordDbSlowQuery(connectionName, info.fingerprint, durationMs);
+  }
+
+  if (shouldLog && engine.config.monitoring.logs) {
+    const level = !info.ok ? "error" : isSlow ? "warn" : "info";
+    const statusSuffix = !info.ok && info.error ? ` FAILED: ${info.error}` : isSlow ? " [SLOW]" : "";
+    engine.log(level, `[DB:${connectionName}] ${info.fingerprint} (${durationMs}ms)${statusSuffix}`, {
+      kind: "db_query",
+      connectionName,
+      fingerprint: info.fingerprint,
+      durationMs,
+      slow: isSlow,
+      ok: info.ok,
+      ...(info.error ? { error: info.error } : {}),
+    });
+  }
+}
 
 /**
  * Strips string literals and numeric literals from SQL/query text for safe slow-query grouping.
@@ -47,7 +86,8 @@ export function wrapSqlClientMethods<TClient extends object>(
   client: TClient,
   methodNames: readonly string[],
   slowThresholdMs: number,
-  onSlowQuery: (fingerprint: string, durationMs: number) => void
+  onSlowQuery: (fingerprint: string, durationMs: number) => void,
+  onQuery?: (info: DbQueryExecutionInfo) => void
 ): TClient {
   const target = client as Record<string, unknown>;
   for (const methodName of methodNames) {
@@ -69,15 +109,24 @@ export function wrapSqlClientMethods<TClient extends object>(
               ? String((firstArg as { sql: unknown }).sql)
               : "";
 
-      const recordIfSlow = () => {
+      const recordQuery = (ok: boolean, error?: string) => {
         if (!rawSql) return;
-        const durationMs = Number(process.hrtime.bigint() - startNs) / 1e6;
-        if (durationMs >= slowThresholdMs) {
-          try {
-            onSlowQuery(sanitizeQueryFingerprint(rawSql), durationMs);
-          } catch {
-            // ignore monitoring errors
+        const durationMs = Number((Number(process.hrtime.bigint() - startNs) / 1e6).toFixed(2));
+        const fingerprint = sanitizeQueryFingerprint(rawSql);
+        const isSlow = durationMs >= slowThresholdMs;
+        try {
+          onQuery?.({
+            fingerprint,
+            durationMs,
+            isSlow,
+            ok,
+            ...(error ? { error } : {}),
+          });
+          if (isSlow) {
+            onSlowQuery(fingerprint, durationMs);
           }
+        } catch {
+          // ignore monitoring errors
         }
       };
 
@@ -86,7 +135,9 @@ export function wrapSqlClientMethods<TClient extends object>(
       if (typeof lastArg === "function") {
         const cb = lastArg as (...cbArgs: unknown[]) => void;
         args[args.length - 1] = function (this: unknown, ...cbArgs: unknown[]) {
-          recordIfSlow();
+          const cbErr = cbArgs[0];
+          const errMsg = cbErr instanceof Error ? cbErr.message : cbErr ? String(cbErr) : undefined;
+          recordQuery(!cbErr, errMsg);
           return cb.apply(this, cbArgs);
         };
         return boundOriginal.apply(this, args);
@@ -96,16 +147,16 @@ export function wrapSqlClientMethods<TClient extends object>(
       if (result && typeof (result as Promise<unknown>).then === "function") {
         return (result as Promise<unknown>).then(
           (res) => {
-            recordIfSlow();
+            recordQuery(true);
             return res;
           },
           (err) => {
-            recordIfSlow();
+            recordQuery(false, err instanceof Error ? err.message : String(err));
             throw err;
           }
         );
       }
-      recordIfSlow();
+      recordQuery(true);
       return result;
     };
 

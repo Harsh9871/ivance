@@ -156,12 +156,14 @@ export function validateAndResolveConfig(
       }
       assertPositiveNumber(conn.pollIntervalMs, `database.${connName}.pollIntervalMs`);
       assertPositiveNumber(conn.slowQueryThresholdMs, `database.${connName}.slowQueryThresholdMs`, true);
+      assertBoolean(conn.logQueries, `database.${connName}.logQueries`);
       assertBoolean(conn.enabled, `database.${connName}.enabled`);
 
       resolvedDatabases[connName] = {
         ...conn,
         pollIntervalMs: conn.pollIntervalMs ?? 15_000,
         slowQueryThresholdMs: conn.slowQueryThresholdMs ?? 200,
+        logQueries: conn.logQueries ?? true,
         enabled: conn.enabled ?? true,
       };
     }

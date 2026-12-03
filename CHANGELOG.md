@@ -4,6 +4,12 @@ All notable changes to **NodeWatch** are documented in this file.
 
 The format follows [Semantic Versioning](https://semver.org/).
 
+## [4.3.1] - 2026-12-03
+
+### Added
+- **Full Database Query Logging ([base.ts](src/adapters/databases/base.ts), [postgres.ts](src/adapters/databases/postgres.ts), [mysql.ts](src/adapters/databases/mysql.ts), [sdk.ts](src/sdk.ts))**: Instrumented clients (`NodeWatch.instrumentDatabase(connectionName, client)`) and `NodeWatch.trackQuery(...)` now log every executed query (`info` on normal hits, `warn` on slow hits, `error` on failures) with sanitized SQL fingerprint, duration, and active `traceId`, configurable per connection via `logQueries` (default `true`).
+- **Databases Query Log View ([router.ts](src/api/router.ts), [ui.ts](src/dashboard/ui.ts))**: `/api/databases` returns recent `queryLogs` and the **Databases** tab renders an **Executed Query Log** panel alongside Slow Queries with trace-ID jump links.
+
 ## [4.3.0] - 2026-12-03
 
 ### Added & Changed
