@@ -5,6 +5,7 @@ import { RetentionManager } from "../storage/retention.js";
 import type { StorageAdapter } from "../types/adapters.js";
 import type { InitOptions, LogLevel, ResolvedNodeWatchConfig } from "../types/config.js";
 import type {
+  AnalyticsTelemetryEvent,
   AppLogEvent,
   DbMetricSnapshot,
   DbSlowQueryEvent,
@@ -32,6 +33,7 @@ function partitionEvents(events: TelemetryEvent[]): TelemetryBatch {
     healthSnapshots: [],
     systemMetrics: [],
     jobs: [],
+    analytics: [],
   };
 
   for (const ev of events) {
@@ -59,6 +61,9 @@ function partitionEvents(events: TelemetryEvent[]): TelemetryBatch {
         break;
       case "job":
         batch.jobs.push(ev);
+        break;
+      case "analytics":
+        batch.analytics.push(ev);
         break;
     }
   }
@@ -310,6 +315,25 @@ export class NodeWatchEngine {
       projectId: this.config.app.projectId,
       timestamp: job.timestamp ?? Date.now(),
       errorMessage: job.errorMessage ? this.redactor.redactString(job.errorMessage) : undefined,
+      meta: redactedMeta,
+    });
+  }
+
+  public recordAnalytics(
+    input: Omit<AnalyticsTelemetryEvent, "kind" | "id" | "projectId" | "timestamp"> & {
+      projectId?: string;
+      timestamp?: number;
+    }
+  ): void {
+    if (!this.config.monitoring.analytics || this.closed) return;
+    const redactedMeta = input.meta ? (this.redactor.redactObject(input.meta) as Record<string, unknown>) : undefined;
+    this.enqueue({
+      ...input,
+      kind: "analytics",
+      id: crypto.randomUUID(),
+      projectId: input.projectId ?? this.config.app.projectId,
+      path: input.path ? this.redactor.redactUrlPath(input.path) : undefined,
+      timestamp: input.timestamp ?? Date.now(),
       meta: redactedMeta,
     });
   }

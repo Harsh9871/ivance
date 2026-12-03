@@ -168,5 +168,21 @@ CREATE TABLE IF NOT EXISTS ${prefix}alerts (
   resolved_at BIGINT
 );
 CREATE INDEX IF NOT EXISTS idx_${prefix}alerts_proj_fired ON ${prefix}alerts (project_id, fired_at DESC);
+
+CREATE TABLE IF NOT EXISTS ${prefix}analytics_events (
+  id VARCHAR(64) PRIMARY KEY,
+  project_id VARCHAR(64) NOT NULL REFERENCES ${prefix}projects(id) ON DELETE CASCADE,
+  visitor_id VARCHAR(128) NOT NULL,
+  session_id VARCHAR(128) NOT NULL,
+  event_type VARCHAR(32) NOT NULL,
+  event_name VARCHAR(128) NOT NULL,
+  path TEXT,
+  referrer TEXT,
+  value DOUBLE PRECISION,
+  meta_json JSONB,
+  timestamp BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_${prefix}an_proj_ts ON ${prefix}analytics_events (project_id, timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_${prefix}an_proj_name_ts ON ${prefix}analytics_events (project_id, event_name, timestamp DESC);
 `.trim();
 }
