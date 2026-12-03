@@ -65,6 +65,15 @@ export { BoundedRingBuffer } from "./core/queue.js";
 export { TelemetryRedactor } from "./core/redactor.js";
 
 export { HealthCollector, type LiveHealthReport } from "./collectors/health-collector.js";
+export {
+  parseProcDiskStats,
+  parseProcMeminfo,
+  parseProcNetDev,
+  parseProcStatCpu,
+  SystemCollector,
+  type SystemMetricPayload,
+} from "./collectors/system-collector.js";
+export { UbuntuAgent, type UbuntuAgentOptions } from "./agent/ubuntu-agent.js";
 export type { AdapterOptions, DashboardRequestHandler } from "./adapters/frameworks/base.js";
 export type { ExpressErrorMiddleware, ExpressMiddleware } from "./adapters/frameworks/express.js";
 export type { FastifyPlugin } from "./adapters/frameworks/fastify.js";
