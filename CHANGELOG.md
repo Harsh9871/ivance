@@ -4,6 +4,11 @@ All notable changes to **NodeWatch** are documented in this file.
 
 The format follows [Semantic Versioning](https://semver.org/).
 
+## [4.2.0] - 2026-12-03
+
+### Changed
+- **Dashboard UI Overhaul ([ui.ts](src/dashboard/ui.ts))**: Redesigned into a matte-graphite engineering UI with a `100dvh` viewport-locked shell—sticky top navbar, sticky centered IDE-style tab bar directly below the navbar (`justify-content: center; align-items: center`), scrollable workspace, and a permanent sticky bottom watermark footer (`powered by node watch -Raithatha Harsh`), plus request method/slow-only filters and tabular monospace telemetry typography.
+
 ## [4.1.2] - 2026-12-03
 
 ### Changed
