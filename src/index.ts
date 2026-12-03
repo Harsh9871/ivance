@@ -71,7 +71,8 @@ export { normalizeAndFingerprintError } from "./core/fingerprint.js";
 export { BoundedRingBuffer } from "./core/queue.js";
 export { TelemetryRedactor } from "./core/redactor.js";
 
-export { sendEmailAlertSmtp, sendTelegramAlert } from "./alerts/channels.js";
+export { sendEmailAlertSmtp, sendTelegramAlert, sendWebhookAlert } from "./alerts/channels.js";
+export { detectSuspiciousRequest } from "./collectors/security-collector.js";
 export { AlertEngine } from "./alerts/engine.js";
 export { recordJobEvent, type RecordJobInput, trackJobExecution, type TrackJobOptions } from "./collectors/job-collector.js";
 export { HealthCollector, type LiveHealthReport } from "./collectors/health-collector.js";
@@ -114,6 +115,8 @@ export const expressErrorHandler = defaultClient.expressErrorHandler.bind(defaul
 export const fastify = defaultClient.fastify;
 export const hono = defaultClient.hono.bind(defaultClient);
 export const koa = defaultClient.koa.bind(defaultClient);
+export const nestjsMiddleware = defaultClient.nestjsMiddleware.bind(defaultClient);
+export const nestjsInterceptor = defaultClient.nestjsInterceptor.bind(defaultClient);
 export const http = defaultClient.http.bind(defaultClient);
 export const trackRequest = defaultClient.trackRequest.bind(defaultClient);
 export const log = defaultClient.log.bind(defaultClient);
@@ -132,6 +135,10 @@ export const use = defaultClient.use.bind(defaultClient);
 export const increment = defaultClient.increment.bind(defaultClient);
 export const gauge = defaultClient.gauge.bind(defaultClient);
 export const histogram = defaultClient.histogram.bind(defaultClient);
+export const recordSecurityEvent = defaultClient.recordSecurityEvent.bind(defaultClient);
+export const recordFailedLogin = defaultClient.recordFailedLogin.bind(defaultClient);
+export const recordRateLimit = defaultClient.recordRateLimit.bind(defaultClient);
+export const recordAuditEvent = defaultClient.recordAuditEvent.bind(defaultClient);
 export const getHealth = defaultClient.getHealth.bind(defaultClient);
 export const getDashboardUrl = defaultClient.getDashboardUrl.bind(defaultClient);
 export const getEngine = defaultClient.getEngine.bind(defaultClient);
@@ -146,6 +153,8 @@ const NodeWatch = {
   fastify,
   hono,
   koa,
+  nestjsMiddleware,
+  nestjsInterceptor,
   http,
   trackRequest,
   log,
@@ -164,6 +173,10 @@ const NodeWatch = {
   increment,
   gauge,
   histogram,
+  recordSecurityEvent,
+  recordFailedLogin,
+  recordRateLimit,
+  recordAuditEvent,
   getHealth,
   getDashboardUrl,
   getEngine,

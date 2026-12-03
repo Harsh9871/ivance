@@ -11,6 +11,7 @@ import {
 } from "./adapters/frameworks/express.js";
 import { createFastifyPlugin, type FastifyPlugin } from "./adapters/frameworks/fastify.js";
 import { createHonoMiddleware, type HonoMiddleware } from "./adapters/frameworks/hono.js";
+import { createNestInterceptor, createNestMiddleware } from "./adapters/frameworks/nestjs.js";
 import {
   createKoaMiddleware,
   createNodeHttpHandler,
@@ -161,6 +162,14 @@ export class NodeWatchClient {
     return createKoaMiddleware(this.accessor, options);
   }
 
+  public nestjsMiddleware(options?: AdapterOptions) {
+    return createNestMiddleware(this.accessor, options);
+  }
+
+  public nestjsInterceptor() {
+    return createNestInterceptor(this.accessor);
+  }
+
   public http(handler: NodeHttpRequestHandler, options?: AdapterOptions): NodeHttpRequestHandler {
     return createNodeHttpHandler(this.accessor, handler, options);
   }
@@ -239,6 +248,54 @@ export class NodeWatchClient {
 
   public histogram(name: string, value: number, tags?: Record<string, string | number | boolean>): void {
     this.engine?.recordCustomMetric(name, value, "histogram", tags);
+  }
+
+  public recordSecurityEvent(input: {
+    eventType: "failed_login" | "suspicious_request" | "rate_limit" | "admin_audit";
+    severity: "low" | "medium" | "high" | "critical";
+    actor?: string;
+    ip?: string;
+    path?: string;
+    details?: Record<string, unknown>;
+  }): void {
+    this.engine?.recordSecurityEvent(input);
+  }
+
+  public recordFailedLogin(input: { actor?: string; ip?: string; reason?: string; path?: string }): void {
+    this.recordSecurityEvent({
+      eventType: "failed_login",
+      severity: "medium",
+      actor: input.actor,
+      ip: input.ip,
+      path: input.path,
+      details: input.reason ? { reason: input.reason } : undefined,
+    });
+  }
+
+  public recordRateLimit(input: { ip?: string; path?: string; limit?: number }): void {
+    this.recordSecurityEvent({
+      eventType: "rate_limit",
+      severity: "medium",
+      ip: input.ip,
+      path: input.path,
+      details: input.limit !== undefined ? { limit: input.limit } : undefined,
+    });
+  }
+
+  public recordAuditEvent(input: {
+    actor: string;
+    action: string;
+    target?: string;
+    ip?: string;
+    details?: Record<string, unknown>;
+  }): void {
+    this.recordSecurityEvent({
+      eventType: "admin_audit",
+      severity: "low",
+      actor: input.actor,
+      ip: input.ip,
+      details: { action: input.action, target: input.target, ...input.details },
+    });
   }
 
   public trackVisitor(input: {

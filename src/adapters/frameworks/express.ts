@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { inspectAndRecordSuspiciousRequest } from "../../collectors/security-collector.js";
 import { runWithTraceContext } from "../../core/context.js";
 import {
   type AdapterOptions,
@@ -78,6 +79,8 @@ export function createExpressMiddleware(accessor: EngineAccessor, options: Adapt
 
       const startNs = process.hrtime.bigint();
       const traceId = crypto.randomUUID();
+      const clientIp = req.ip || extractClientIp(req.headers, req.socket?.remoteAddress);
+      inspectAndRecordSuspiciousRequest(engine, rawUrl, req.headers, clientIp);
       let recorded = false;
 
       const recordOnce = () => {
