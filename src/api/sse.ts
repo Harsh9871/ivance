@@ -25,14 +25,15 @@ export class SseStreamManager {
   private ensureHeartbeat(): void {
     if (this.heartbeatTimer || this.clients.size === 0) return;
     this.heartbeatTimer = setInterval(() => {
+      const payload = `event: heartbeat\ndata: ${JSON.stringify({ ts: Date.now(), clients: this.clients.size })}\n\n`;
       for (const client of this.clients) {
         try {
-          client.write(": ping\n\n");
+          client.write(payload);
         } catch {
           this.removeClient(client);
         }
       }
-    }, 15_000);
+    }, 10_000);
     this.heartbeatTimer.unref();
   }
 
