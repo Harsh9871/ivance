@@ -1,11 +1,12 @@
 import crypto from "node:crypto";
 import type { NodeWatchEngine } from "../core/engine.js";
 import type { AlertRecord, AlertSeverity } from "../types/events.js";
-import { type AlertTransportResult, sendEmailAlertSmtp, sendTelegramAlert } from "./channels.js";
+import { type AlertTransportResult, sendEmailAlertSmtp, sendTelegramAlert, sendWebhookAlert } from "./channels.js";
 
 export interface AlertDispatchHandlers {
   telegram?: typeof sendTelegramAlert;
   email?: typeof sendEmailAlertSmtp;
+  webhook?: typeof sendWebhookAlert;
   fetchImpl?: typeof fetch;
 }
 
@@ -207,6 +208,9 @@ export class AlertEngine {
     if (alerts.email && (alerts.email.enabled ?? true) && alerts.email.host && alerts.email.from) {
       names.push("email");
     }
+    if (alerts.webhook && (alerts.webhook.enabled ?? true) && alerts.webhook.url) {
+      names.push("webhook");
+    }
     return names;
   }
 
@@ -221,6 +225,10 @@ export class AlertEngine {
     if (alerts.email && (alerts.email.enabled ?? true) && alerts.email.host && alerts.email.from) {
       const fn = this.handlers.email ?? sendEmailAlertSmtp;
       tasks.push(fn(alerts.email, alert));
+    }
+    if (alerts.webhook && (alerts.webhook.enabled ?? true) && alerts.webhook.url) {
+      const fn = this.handlers.webhook ?? sendWebhookAlert;
+      tasks.push(fn(alerts.webhook, alert, this.handlers.fetchImpl));
     }
 
     return Promise.all(tasks);

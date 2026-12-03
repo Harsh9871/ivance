@@ -1,6 +1,6 @@
 import net from "node:net";
 import tls from "node:tls";
-import type { EmailAlertConfig, TelegramAlertConfig } from "../types/config.js";
+import type { EmailAlertConfig, TelegramAlertConfig, WebhookAlertConfig } from "../types/config.js";
 import type { AlertRecord } from "../types/events.js";
 
 export type AlertTransportResult = { channel: string; ok: boolean; error?: string };
@@ -156,5 +156,32 @@ export async function sendEmailAlertSmtp(config: EmailAlertConfig, alert: AlertR
   } catch (err) {
     socket?.destroy();
     return { channel: "email", ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+export async function sendWebhookAlert(
+  config: WebhookAlertConfig,
+  alert: AlertRecord,
+  fetchImpl: typeof fetch = fetch
+): Promise<AlertTransportResult> {
+  try {
+    const res = await fetchImpl(config.url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...(config.headers ?? {}),
+      },
+      body: JSON.stringify({
+        event: "nodewatch.alert",
+        text: `[${alert.status.toUpperCase()}] ${alert.ruleName}: ${alert.message}`,
+        alert,
+      }),
+    });
+    if (!res.ok) {
+      return { channel: "webhook", ok: false, error: `Webhook returned HTTP ${res.status}` };
+    }
+    return { channel: "webhook", ok: true };
+  } catch (err) {
+    return { channel: "webhook", ok: false, error: err instanceof Error ? err.message : String(err) };
   }
 }
