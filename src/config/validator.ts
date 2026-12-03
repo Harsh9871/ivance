@@ -111,9 +111,9 @@ export function validateAndResolveConfig(
   basePath = basePath.length > 1 ? basePath.replace(/\/+$/, "") : basePath;
 
   if (raw.dashboard?.port !== undefined) {
-    assertPositiveNumber(raw.dashboard.port, "dashboard.port");
+    assertPositiveNumber(raw.dashboard.port, "dashboard.port", true);
     if (!Number.isInteger(raw.dashboard.port) || raw.dashboard.port > 65535) {
-      throw new NodeWatchConfigError("expected valid TCP port (1-65535)", "dashboard.port");
+      throw new NodeWatchConfigError("expected valid TCP port (0-65535)", "dashboard.port");
     }
   }
 
