@@ -28,6 +28,9 @@
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
+  "bin": {
+    "nodewatch-agent": "./dist/nodewatch-agent.mjs"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
