@@ -64,6 +64,9 @@ export { normalizeAndFingerprintError } from "./core/fingerprint.js";
 export { BoundedRingBuffer } from "./core/queue.js";
 export { TelemetryRedactor } from "./core/redactor.js";
 
+export { sendEmailAlertSmtp, sendTelegramAlert } from "./alerts/channels.js";
+export { AlertEngine } from "./alerts/engine.js";
+export { recordJobEvent, type RecordJobInput, trackJobExecution, type TrackJobOptions } from "./collectors/job-collector.js";
 export { HealthCollector, type LiveHealthReport } from "./collectors/health-collector.js";
 export {
   parseProcDiskStats,
@@ -109,6 +112,8 @@ export const error = defaultClient.error.bind(defaultClient);
 export const captureError = defaultClient.captureError.bind(defaultClient);
 export const trackQuery = defaultClient.trackQuery.bind(defaultClient);
 export const instrumentDatabase = defaultClient.instrumentDatabase.bind(defaultClient);
+export const recordJob = defaultClient.recordJob.bind(defaultClient);
+export const trackJob = defaultClient.trackJob.bind(defaultClient);
 export const getHealth = defaultClient.getHealth.bind(defaultClient);
 export const getDashboardUrl = defaultClient.getDashboardUrl.bind(defaultClient);
 export const getEngine = defaultClient.getEngine.bind(defaultClient);
@@ -132,6 +137,8 @@ const NodeWatch = {
   captureError,
   trackQuery,
   instrumentDatabase,
+  recordJob,
+  trackJob,
   getHealth,
   getDashboardUrl,
   getEngine,
