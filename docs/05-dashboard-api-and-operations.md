@@ -35,6 +35,7 @@ Authenticate API calls using `X-NodeWatch-Key: <apiKey>`, `Authorization: Bearer
 | `GET /api/logs` | Paginated structured logs | `projectId`, `level`, `search`, `traceId`, `limit`, `offset` |
 | `GET /api/errors` | Paginated grouped errors & stack traces | `projectId`, `status`, `search`, `limit`, `offset` |
 | `GET /api/databases` | Monitored DB health, pool metrics, slow queries | `projectId`, `connectionName`, `limit` |
+| `GET /api/stream` | Real-time Server-Sent Events (`text/event-stream`) emitting `connected` & `update` events | `apiKey` (optional query param for browser `EventSource`) |
 | `GET /api/config` | Credential-sanitized active configuration | — |
 
 ## Security & Redaction

@@ -7,6 +7,7 @@ import {
   extractClientIp,
   extractPathname,
   isDashboardPath,
+  isSseStreamPath,
   readNodeRequestBody,
   shouldExcludePath,
   writeNormalizedResponseToNodeRes,
@@ -69,6 +70,11 @@ export function createNodeHttpHandler(
         engine.config.dashboard.enabled &&
         isDashboardPath(pathname, engine.config.dashboard.basePath)
       ) {
+        const sse = accessor.getSseManager();
+        if (sse && (req.method || "GET") === "GET" && isSseStreamPath(pathname, engine.config.dashboard.basePath)) {
+          sse.handleNodeSse(rawUrl, req.headers, res);
+          return;
+        }
         const body =
           req.method !== "GET" && req.method !== "HEAD" ? await readNodeRequestBody(req) : undefined;
         const out = await dashHandler({

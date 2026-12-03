@@ -3,6 +3,7 @@ import { DatabaseMonitorManager } from "./adapters/databases/manager.js";
 import type { AdapterOptions, DashboardRequestHandler, EngineAccessor } from "./adapters/frameworks/base.js";
 import { createDashboardRouter } from "./api/router.js";
 import { type StandaloneDashboardServer, startStandaloneDashboardServer } from "./api/server.js";
+import { SseStreamManager } from "./api/sse.js";
 import {
   createExpressErrorMiddleware,
   createExpressMiddleware,
@@ -35,6 +36,7 @@ export class NodeWatchClient {
   private alertEngine: AlertEngine | null = null;
   private dashboardHandler: DashboardRequestHandler | null = null;
   private dashboardServer: StandaloneDashboardServer | null = null;
+  private sseManager: SseStreamManager | null = null;
   private dbManager: { start(): Promise<void>; stop(): Promise<void>; instrumentClient<T>(name: string, client: T): T } | null = null;
   private readonly pendingPlugins: NodeWatchPlugin[] = [];
   private initGeneration = 0;
@@ -53,6 +55,7 @@ export class NodeWatchClient {
       return null;
     },
     getDashboardHandler: () => this.dashboardHandler,
+    getSseManager: () => this.sseManager,
   };
 
   public readonly fastify: FastifyPlugin;
@@ -116,12 +119,14 @@ export class NodeWatchClient {
     if (engine.config.dashboard.enabled && engine.config.dashboard.mode !== "disabled" && this.healthCollector) {
       const router = createDashboardRouter(engine, this.healthCollector);
       this.setDashboardHandler(router);
+      this.sseManager = new SseStreamManager(engine);
 
       if (engine.config.dashboard.port !== undefined) {
         const srv = await startStandaloneDashboardServer(router, {
           host: engine.config.dashboard.host,
           port: engine.config.dashboard.port,
           basePath: engine.config.dashboard.basePath,
+          sseManager: this.sseManager,
         });
         this.setDashboardServer(srv);
       }
@@ -395,6 +400,10 @@ export class NodeWatchClient {
     if (this.dbManager) {
       await this.dbManager.stop();
       this.dbManager = null;
+    }
+    if (this.sseManager) {
+      this.sseManager.closeAll();
+      this.sseManager = null;
     }
     if (this.dashboardServer) {
       await this.dashboardServer.close();

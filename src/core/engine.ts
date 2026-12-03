@@ -92,6 +92,7 @@ export class NodeWatchEngine {
   public readonly plugins = new PluginManager();
   private readonly queue: BoundedRingBuffer<TelemetryEvent>;
   private readonly retention: RetentionManager;
+  private readonly flushListeners = new Set<(writtenCount: number) => void>();
   private flushTimer: NodeJS.Timeout | null = null;
   private flushing = false;
   private initialized = false;
@@ -428,7 +429,24 @@ export class NodeWatchEngine {
       this.flushing = false;
     }
 
+    if (totalWritten > 0) {
+      for (const listener of this.flushListeners) {
+        try {
+          listener(totalWritten);
+        } catch {
+          // ignore stream listener errors
+        }
+      }
+    }
+
     return totalWritten;
+  }
+
+  public onFlush(listener: (writtenCount: number) => void): () => void {
+    this.flushListeners.add(listener);
+    return () => {
+      this.flushListeners.delete(listener);
+    };
   }
 
   public async runRetentionCleanup(): Promise<{ deletedRows: number }> {
