@@ -4,7 +4,7 @@ import { NodeWatchConfigError } from "./errors.js";
 const ENV_INTERPOLATION_RE = /\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g;
 const ENV_PREFIX_RE = /^env:([A-Za-z_][A-Za-z0-9_]*)$/;
 
-const SENSITIVE_KEY_RE = /^(password|apiKey|secret|token|connectionString|pass|auth)$/i;
+const SENSITIVE_KEY_RE = /^(password|apiKey|collectorApiKey|botToken|secret|token|connectionString|pass|auth)$/i;
 
 /**
  * Resolves `${VAR}`, `${VAR:-fallback}`, and `env:VAR` references recursively in config values.

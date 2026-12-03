@@ -88,11 +88,59 @@ export interface SecurityConfig {
   captureIpHash?: boolean;
 }
 
+export interface ServerMonitoringConfig {
+  /** Poll interval for host CPU/RAM/disk/network metrics (default: 15000ms) */
+  pollIntervalMs?: number;
+  /** Mount path for disk space check (default: "/") */
+  diskPath?: string;
+  /** Optional remote central collector endpoint for standalone Ubuntu agent */
+  collectorUrl?: string;
+  /** API key used when shipping metrics to a central collector */
+  collectorApiKey?: string;
+}
+
+export interface AlertThresholdsConfig {
+  cpuPercent?: number;
+  memPercent?: number;
+  diskPercent?: number;
+  errorRatePercent?: number;
+  dbPoolUtilizationPercent?: number;
+  failedJobsWindow?: number;
+}
+
+export interface TelegramAlertConfig {
+  enabled?: boolean;
+  botToken: string;
+  chatId: string;
+}
+
+export interface EmailAlertConfig {
+  enabled?: boolean;
+  host: string;
+  port?: number;
+  secure?: boolean;
+  user?: string;
+  password?: string;
+  from: string;
+  to: string | string[];
+}
+
+export interface AlertsConfig {
+  enabled?: boolean;
+  evaluationIntervalMs?: number;
+  cooldownMs?: number;
+  thresholds?: AlertThresholdsConfig;
+  telegram?: TelegramAlertConfig;
+  email?: EmailAlertConfig;
+}
+
 export interface NodeWatchConfig {
   app?: AppConfig;
   dashboard?: DashboardConfig;
   database?: Record<string, DatabaseMonitorConnectionConfig>;
   monitoring?: MonitoringModulesConfig;
+  server?: ServerMonitoringConfig;
+  alerts?: AlertsConfig;
   storage?: StorageConfig;
   performance?: PerformanceConfig;
   security?: SecurityConfig;
@@ -129,6 +177,20 @@ export interface ResolvedNodeWatchConfig {
   };
   database: Record<string, Required<Pick<DatabaseMonitorConnectionConfig, "type" | "pollIntervalMs" | "slowQueryThresholdMs" | "enabled">> & DatabaseMonitorConnectionConfig>;
   monitoring: Required<MonitoringModulesConfig>;
+  server: {
+    pollIntervalMs: number;
+    diskPath: string;
+    collectorUrl?: string;
+    collectorApiKey?: string;
+  };
+  alerts: {
+    enabled: boolean;
+    evaluationIntervalMs: number;
+    cooldownMs: number;
+    thresholds: Required<AlertThresholdsConfig>;
+    telegram?: TelegramAlertConfig;
+    email?: EmailAlertConfig;
+  };
   storage: {
     type: StorageType;
     path: string;

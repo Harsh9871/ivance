@@ -114,5 +114,59 @@ CREATE TABLE IF NOT EXISTS ${prefix}health_snapshots (
   cpu_system_us BIGINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_${prefix}health_proj_ts ON ${prefix}health_snapshots (project_id, timestamp DESC);
+
+CREATE TABLE IF NOT EXISTS ${prefix}system_metrics (
+  id VARCHAR(64) PRIMARY KEY,
+  project_id VARCHAR(64) NOT NULL REFERENCES ${prefix}projects(id) ON DELETE CASCADE,
+  server_id VARCHAR(128) NOT NULL,
+  timestamp BIGINT NOT NULL,
+  cpu_percent DOUBLE PRECISION NOT NULL,
+  load_1m DOUBLE PRECISION NOT NULL,
+  load_5m DOUBLE PRECISION NOT NULL,
+  load_15m DOUBLE PRECISION NOT NULL,
+  mem_total_bytes BIGINT NOT NULL,
+  mem_used_bytes BIGINT NOT NULL,
+  mem_percent DOUBLE PRECISION NOT NULL,
+  disk_total_bytes BIGINT NOT NULL,
+  disk_used_bytes BIGINT NOT NULL,
+  disk_percent DOUBLE PRECISION NOT NULL,
+  disk_read_bytes_sec DOUBLE PRECISION NOT NULL,
+  disk_write_bytes_sec DOUBLE PRECISION NOT NULL,
+  net_rx_bytes_sec DOUBLE PRECISION NOT NULL,
+  net_tx_bytes_sec DOUBLE PRECISION NOT NULL,
+  process_count INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_${prefix}sys_proj_srv_ts ON ${prefix}system_metrics (project_id, server_id, timestamp DESC);
+
+CREATE TABLE IF NOT EXISTS ${prefix}job_events (
+  id VARCHAR(64) PRIMARY KEY,
+  project_id VARCHAR(64) NOT NULL REFERENCES ${prefix}projects(id) ON DELETE CASCADE,
+  job_name VARCHAR(128) NOT NULL,
+  job_id VARCHAR(128) NOT NULL,
+  queue_name VARCHAR(128) NOT NULL,
+  timestamp BIGINT NOT NULL,
+  status VARCHAR(24) NOT NULL,
+  duration_ms DOUBLE PRECISION,
+  attempts INTEGER NOT NULL DEFAULT 1,
+  error_message TEXT,
+  meta_json JSONB
+);
+CREATE INDEX IF NOT EXISTS idx_${prefix}jobs_proj_ts ON ${prefix}job_events (project_id, timestamp DESC);
+
+CREATE TABLE IF NOT EXISTS ${prefix}alerts (
+  id VARCHAR(64) PRIMARY KEY,
+  project_id VARCHAR(64) NOT NULL REFERENCES ${prefix}projects(id) ON DELETE CASCADE,
+  rule_name VARCHAR(128) NOT NULL,
+  severity VARCHAR(24) NOT NULL,
+  metric VARCHAR(64) NOT NULL,
+  value DOUBLE PRECISION NOT NULL,
+  threshold DOUBLE PRECISION NOT NULL,
+  message TEXT NOT NULL,
+  channels_json JSONB NOT NULL,
+  status VARCHAR(24) NOT NULL,
+  fired_at BIGINT NOT NULL,
+  resolved_at BIGINT
+);
+CREATE INDEX IF NOT EXISTS idx_${prefix}alerts_proj_fired ON ${prefix}alerts (project_id, fired_at DESC);
 `.trim();
 }

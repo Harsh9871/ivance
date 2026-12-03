@@ -200,6 +200,35 @@ export function validateAndResolveConfig(
     );
   }
 
+  // Server monitoring validation
+  assertPositiveNumber(raw.server?.pollIntervalMs, "server.pollIntervalMs");
+  const serverConfig = {
+    pollIntervalMs: raw.server?.pollIntervalMs ?? 15_000,
+    diskPath: raw.server?.diskPath ?? "/",
+    collectorUrl: raw.server?.collectorUrl,
+    collectorApiKey: raw.server?.collectorApiKey,
+  };
+
+  // Alerts validation
+  assertBoolean(raw.alerts?.enabled, "alerts.enabled");
+  assertPositiveNumber(raw.alerts?.evaluationIntervalMs, "alerts.evaluationIntervalMs");
+  assertPositiveNumber(raw.alerts?.cooldownMs, "alerts.cooldownMs", true);
+  const alertsConfig = {
+    enabled: raw.alerts?.enabled ?? false,
+    evaluationIntervalMs: raw.alerts?.evaluationIntervalMs ?? 30_000,
+    cooldownMs: raw.alerts?.cooldownMs ?? 5 * 60_000,
+    thresholds: {
+      cpuPercent: raw.alerts?.thresholds?.cpuPercent ?? 90,
+      memPercent: raw.alerts?.thresholds?.memPercent ?? 90,
+      diskPercent: raw.alerts?.thresholds?.diskPercent ?? 90,
+      errorRatePercent: raw.alerts?.thresholds?.errorRatePercent ?? 10,
+      dbPoolUtilizationPercent: raw.alerts?.thresholds?.dbPoolUtilizationPercent ?? 90,
+      failedJobsWindow: raw.alerts?.thresholds?.failedJobsWindow ?? 5,
+    },
+    telegram: raw.alerts?.telegram,
+    email: raw.alerts?.email,
+  };
+
   // Performance validation
   assertPositiveNumber(raw.performance?.maxQueueSize, "performance.maxQueueSize");
   assertPositiveNumber(raw.performance?.flushIntervalMs, "performance.flushIntervalMs");
@@ -235,6 +264,8 @@ export function validateAndResolveConfig(
     },
     database: resolvedDatabases,
     monitoring,
+    server: serverConfig,
+    alerts: alertsConfig,
     storage: {
       type: storageType,
       path: resolvedStoragePath,
