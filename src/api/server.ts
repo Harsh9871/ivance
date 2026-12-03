@@ -1,9 +1,12 @@
 import http from "node:http";
 import {
   type DashboardRequestHandler,
+  extractPathname,
+  isSseStreamPath,
   readNodeRequestBody,
   writeNormalizedResponseToNodeRes,
 } from "../adapters/frameworks/base.js";
+import type { SseStreamManager } from "./sse.js";
 
 export interface StandaloneDashboardServer {
   readonly port: number;
@@ -14,7 +17,7 @@ export interface StandaloneDashboardServer {
 
 export async function startStandaloneDashboardServer(
   handler: DashboardRequestHandler,
-  options: { host: string; port: number; basePath: string }
+  options: { host: string; port: number; basePath: string; sseManager?: SseStreamManager | null }
 ): Promise<StandaloneDashboardServer> {
   const server = http.createServer(async (req, res) => {
     try {
@@ -23,6 +26,14 @@ export async function startStandaloneDashboardServer(
         res.statusCode = 302;
         res.setHeader("Location", options.basePath);
         res.end();
+        return;
+      }
+      if (
+        options.sseManager &&
+        req.method === "GET" &&
+        isSseStreamPath(extractPathname(rawUrl), options.basePath)
+      ) {
+        options.sseManager.handleNodeSse(rawUrl, req.headers, res);
         return;
       }
       const body =

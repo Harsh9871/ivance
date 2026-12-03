@@ -4,6 +4,12 @@ All notable changes to **NodeWatch** are documented in this file.
 
 The format follows [Semantic Versioning](https://semver.org/).
 
+## [4.1.0] - 2026-12-03
+
+### Added
+- **Real-Time SSE Streaming (`GET /_nodewatch/api/stream`)**: Added `SseStreamManager` ([src/api/sse.ts](src/api/sse.ts)) pushing throttled `update` events whenever telemetry batches flush, supported across standalone server, Express, Fastify, Hono, and generic `node:http`.
+- **Auto-Updating Dashboard UI**: Integrated browser `EventSource` in [ui.ts](src/dashboard/ui.ts) with a `● Live (SSE)` toggle so views update automatically without manual refresh.
+
 ## [4.0.1] - 2026-12-03
 
 ### Fixed & Changed

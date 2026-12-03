@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import type { ServerResponse } from "node:http";
 import { runWithTraceContext } from "../../core/context.js";
 import {
   type AdapterOptions,
@@ -6,6 +7,7 @@ import {
   extractClientIp,
   extractPathname,
   isDashboardPath,
+  isSseStreamPath,
   shouldExcludePath,
 } from "./base.js";
 
@@ -23,6 +25,8 @@ export interface FastifyLikeRequest {
 
 export interface FastifyLikeReply {
   statusCode: number;
+  raw?: ServerResponse;
+  hijack?(): void;
   code(statusCode: number): FastifyLikeReply;
   header(key: string, value: string): FastifyLikeReply;
   send(payload?: unknown): unknown;
@@ -52,6 +56,12 @@ export function createFastifyPlugin(accessor: EngineAccessor): FastifyPlugin {
     if (engine && dashHandler && shouldMountDash && engine.config.dashboard.enabled) {
       const basePath = engine.config.dashboard.basePath;
       const forwardDash = async (req: FastifyLikeRequest, reply: FastifyLikeReply) => {
+        const sse = accessor.getSseManager();
+        if (sse && req.method === "GET" && isSseStreamPath(extractPathname(req.url), basePath) && reply.raw) {
+          reply.hijack?.();
+          sse.handleNodeSse(req.url, req.headers, reply.raw);
+          return;
+        }
         const body =
           typeof req.body === "string"
             ? req.body

@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import type { SseStreamManager } from "../../api/sse.js";
 import type { NodeWatchEngine } from "../../core/engine.js";
 
 export type DashboardRequestHandler = (
@@ -18,6 +19,12 @@ export interface EngineAccessor {
   getEngine(): NodeWatchEngine | null;
   waitForReady(): Promise<NodeWatchEngine | null>;
   getDashboardHandler(): DashboardRequestHandler | null;
+  getSseManager(): SseStreamManager | null;
+}
+
+export function isSseStreamPath(reqPath: string, basePath: string): boolean {
+  const prefix = basePath === "/" ? "" : basePath;
+  return reqPath === `${prefix}/api/stream`;
 }
 
 export interface AdapterOptions {

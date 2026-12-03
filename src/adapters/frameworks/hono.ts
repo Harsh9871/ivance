@@ -5,6 +5,7 @@ import {
   type EngineAccessor,
   extractClientIp,
   isDashboardPath,
+  isSseStreamPath,
   shouldExcludePath,
 } from "./base.js";
 
@@ -50,6 +51,10 @@ export function createHonoMiddleware(accessor: EngineAccessor, options: AdapterO
       engine.config.dashboard.enabled &&
       isDashboardPath(pathname, engine.config.dashboard.basePath)
     ) {
+      const sse = accessor.getSseManager();
+      if (sse && c.req.method === "GET" && isSseStreamPath(pathname, engine.config.dashboard.basePath)) {
+        return sse.createWebSseResponse(parsedUrl, rawHeaders);
+      }
       let body: string | undefined;
       if (c.req.method !== "GET" && c.req.method !== "HEAD") {
         try {
