@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { DatabaseMonitorManager } from "./adapters/databases/manager.js";
 import type { AdapterOptions, DashboardRequestHandler, EngineAccessor } from "./adapters/frameworks/base.js";
 import {
   createExpressErrorMiddleware,
@@ -81,11 +82,12 @@ export class NodeWatchClient {
     return this.initPromise.then(() => this);
   }
 
-  /**
-   * Hook point for Milestone 4 (DB monitors) & Milestone 5 (REST API & Dashboard server).
-   */
-  protected async onEngineReady(_engine: NodeWatchEngine): Promise<void> {
-    // Extended cleanly via attachExtensions or subclasses
+  protected async onEngineReady(engine: NodeWatchEngine): Promise<void> {
+    if (engine.config.monitoring.database && Object.keys(engine.config.database).length > 0) {
+      const dbMgr = new DatabaseMonitorManager(engine);
+      this.setDbManager(dbMgr);
+      await dbMgr.start();
+    }
   }
 
   public setDashboardHandler(handler: DashboardRequestHandler | null): void {
