@@ -6,7 +6,7 @@ NodeWatch works with any Node.js HTTP framework or standalone Node.js service.
 
 ```javascript
 const express = require("express");
-const NodeWatch = require("@harshraithatha/nodewatch");
+const NodeWatch = require("nodivance");
 
 NodeWatch.init();
 
@@ -27,7 +27,7 @@ app.listen(3000);
 
 ```typescript
 import Fastify from "fastify";
-import NodeWatch from "@harshraithatha/nodewatch";
+import NodeWatch from "nodivance";
 
 const app = Fastify();
 await NodeWatch.init();
@@ -41,7 +41,7 @@ await app.listen({ port: 3000 });
 
 ```typescript
 import { Hono } from "hono";
-import NodeWatch from "@harshraithatha/nodewatch";
+import NodeWatch from "nodivance";
 
 await NodeWatch.init();
 
@@ -57,7 +57,7 @@ NestJS runs on top of Express or Fastify underneath. Mount the corresponding ada
 ```typescript
 // Express platform (default in NestJS)
 import { NestFactory } from "@nestjs/core";
-import NodeWatch from "@harshraithatha/nodewatch";
+import NodeWatch from "nodivance";
 import { AppModule } from "./app.module";
 
 async function bootstrap() {
@@ -75,7 +75,7 @@ For `@nestjs/platform-fastify`, register `NodeWatch.fastify` on the `NestFastify
 
 ```javascript
 const Koa = require("koa");
-const NodeWatch = require("@harshraithatha/nodewatch");
+const NodeWatch = require("nodivance");
 
 await NodeWatch.init();
 const app = new Koa();
@@ -86,7 +86,7 @@ app.use(NodeWatch.koa());
 
 ```javascript
 const http = require("node:http");
-const NodeWatch = require("@harshraithatha/nodewatch");
+const NodeWatch = require("nodivance");
 
 await NodeWatch.init();
 

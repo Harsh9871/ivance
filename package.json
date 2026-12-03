@@ -1,6 +1,6 @@
 {
-  "name": "@harshraithatha/nodewatch",
-  "version": "4.1.0",
+  "name": "nodivance",
+  "version": "4.1.1",
   "publishConfig": {
     "access": "public"
   },
@@ -32,6 +32,7 @@
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
   "bin": {
+    "nodivance-agent": "./dist/nodewatch-agent.mjs",
     "nodewatch-agent": "./dist/nodewatch-agent.mjs"
   },
   "exports": {
