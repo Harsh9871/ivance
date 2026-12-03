@@ -1,0 +1,216 @@
+import type { DashboardRequestHandler } from "../adapters/frameworks/base.js";
+import type { HealthCollector } from "../collectors/health-collector.js";
+import { sanitizeConfigForDisplay } from "../config/env.js";
+import type { NodeWatchEngine } from "../core/engine.js";
+import { renderDashboardHtml } from "../dashboard/ui.js";
+import type { LogLevel } from "../types/config.js";
+import { isAuthorizedRequest } from "./auth.js";
+
+function jsonResponse(
+  status: number,
+  data: unknown,
+  extraHeaders?: Record<string, string>
+): { status: number; headers: Record<string, string>; body: string } {
+  const headers: Record<string, string> = {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "access-control-allow-origin": "*",
+    "access-control-allow-headers": "Content-Type, Authorization, X-NodeWatch-Key",
+    "access-control-allow-methods": "GET, OPTIONS",
+    ...extraHeaders,
+  };
+  return {
+    status,
+    headers,
+    body: JSON.stringify(data),
+  };
+}
+
+function parseOptionalInt(val: string | null): number | undefined {
+  if (!val) return undefined;
+  const num = Number(val);
+  return Number.isFinite(num) ? Math.trunc(num) : undefined;
+}
+
+export function createDashboardRouter(
+  engine: NodeWatchEngine,
+  healthCollector: HealthCollector
+): DashboardRequestHandler {
+  const { dashboard } = engine.config;
+  const basePath = dashboard.basePath;
+
+  return async (req) => {
+    if (!dashboard.enabled || dashboard.mode === "disabled") {
+      return jsonResponse(404, { error: "NodeWatch dashboard and API are disabled." });
+    }
+
+    if (req.method === "OPTIONS") {
+      return {
+        status: 204,
+        headers: {
+          "access-control-allow-origin": "*",
+          "access-control-allow-headers": "Content-Type, Authorization, X-NodeWatch-Key",
+          "access-control-allow-methods": "GET, OPTIONS",
+        },
+        body: "",
+      };
+    }
+
+    const parsed = new URL(req.url, "http://127.0.0.1");
+    let relPath = parsed.pathname;
+    if (relPath.startsWith(basePath)) {
+      relPath = relPath.slice(basePath.length) || "/";
+    }
+
+    // Serve UI shell in builtin mode (HTML loads and prompts for API key if needed; Basic Auth challenges immediately)
+    if (relPath === "/" || relPath === "") {
+      if (dashboard.mode === "api") {
+        return jsonResponse(404, { error: "Built-in dashboard UI is disabled in api mode." });
+      }
+      if (dashboard.auth?.username && dashboard.auth?.password && !dashboard.auth?.apiKey) {
+        const check = isAuthorizedRequest(req.headers, parsed.searchParams.get("apiKey"), dashboard.auth);
+        if (!check.authorized) {
+          return {
+            status: 401,
+            headers: {
+              "www-authenticate": 'Basic realm="NodeWatch Dashboard"',
+              "content-type": "text/plain",
+            },
+            body: "Unauthorized",
+          };
+        }
+      }
+      return {
+        status: 200,
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "no-store",
+        },
+        body: renderDashboardHtml(basePath, engine.config.app.name),
+      };
+    }
+
+    if (!relPath.startsWith("/api")) {
+      return jsonResponse(404, { error: "Not found" });
+    }
+
+    // Authenticate all API routes when auth is configured
+    const authResult = isAuthorizedRequest(req.headers, parsed.searchParams.get("apiKey"), dashboard.auth);
+    if (!authResult.authorized) {
+      const challengeHeaders: Record<string, string> | undefined = authResult.challengeBasic
+        ? { "www-authenticate": 'Basic realm="NodeWatch API"' }
+        : undefined;
+      return jsonResponse(401, { error: "Unauthorized" }, challengeHeaders);
+    }
+
+    const apiPath = relPath.slice(4) || "/";
+    const sp = parsed.searchParams;
+    const projectId = sp.get("projectId") || engine.config.app.projectId;
+    const from = parseOptionalInt(sp.get("from"));
+    const to = parseOptionalInt(sp.get("to"));
+    const limit = parseOptionalInt(sp.get("limit"));
+    const offset = parseOptionalInt(sp.get("offset"));
+
+    try {
+      if (apiPath === "/health") {
+        const snapshot = await engine.storage.queryLatestHealth(projectId);
+        return jsonResponse(200, {
+          status: "ok",
+          live: healthCollector.getLiveStatus(),
+          latestSnapshot: snapshot,
+          internal: engine.getInternalStats(),
+        });
+      }
+
+      if (apiPath === "/projects") {
+        const projects = await engine.storage.listProjects();
+        return jsonResponse(200, { projects });
+      }
+
+      if (apiPath === "/overview") {
+        const [projects, metrics, errors, dbMetrics] = await Promise.all([
+          engine.storage.listProjects(),
+          engine.storage.queryMetrics({ projectId, from, to }),
+          engine.storage.queryErrors({ projectId, from, to, limit: 5 }),
+          engine.storage.queryDbMetrics({ projectId, limit: 10 }),
+        ]);
+        const project = projects.find((p) => p.id === projectId) ?? projects[0] ?? null;
+        return jsonResponse(200, {
+          project,
+          metrics,
+          recentErrors: errors.items,
+          databases: dbMetrics,
+          health: { live: healthCollector.getLiveStatus() },
+        });
+      }
+
+      if (apiPath === "/metrics") {
+        const metrics = await engine.storage.queryMetrics({ projectId, from, to });
+        return jsonResponse(200, metrics);
+      }
+
+      if (apiPath === "/requests") {
+        const requests = await engine.storage.queryRequests({
+          projectId,
+          from,
+          to,
+          limit,
+          offset,
+          statusCode: parseOptionalInt(sp.get("statusCode")),
+          minStatus: parseOptionalInt(sp.get("minStatus")),
+          slowOnly: sp.get("slowOnly") === "true",
+          method: sp.get("method") || undefined,
+          pathContains: sp.get("path") || undefined,
+        });
+        return jsonResponse(200, requests);
+      }
+
+      if (apiPath === "/logs") {
+        const levelParam = sp.get("level") as LogLevel | null;
+        const logs = await engine.storage.queryLogs({
+          projectId,
+          from,
+          to,
+          limit,
+          offset,
+          level: levelParam || undefined,
+          search: sp.get("search") || undefined,
+          traceId: sp.get("traceId") || undefined,
+        });
+        return jsonResponse(200, logs);
+      }
+
+      if (apiPath === "/errors") {
+        const statusParam = sp.get("status") as "open" | "resolved" | "ignored" | null;
+        const errors = await engine.storage.queryErrors({
+          projectId,
+          from,
+          to,
+          limit,
+          offset,
+          status: statusParam || undefined,
+          search: sp.get("search") || undefined,
+        });
+        return jsonResponse(200, errors);
+      }
+
+      if (apiPath === "/databases") {
+        const connectionName = sp.get("connectionName") || undefined;
+        const [metrics, slowQueries] = await Promise.all([
+          engine.storage.queryDbMetrics({ projectId, from, to, limit, connectionName }),
+          engine.storage.queryDbSlowQueries({ projectId, from, to, limit, connectionName }),
+        ]);
+        return jsonResponse(200, { metrics, slowQueries });
+      }
+
+      if (apiPath === "/config") {
+        return jsonResponse(200, sanitizeConfigForDisplay(engine.config));
+      }
+
+      return jsonResponse(404, { error: `Unknown NodeWatch API endpoint: ${apiPath}` });
+    } catch (err) {
+      const msg = engine.redactor.redactString(err instanceof Error ? err.message : String(err));
+      return jsonResponse(500, { error: msg });
+    }
+  };
+}

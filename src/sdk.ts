@@ -1,6 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { DatabaseMonitorManager } from "./adapters/databases/manager.js";
 import type { AdapterOptions, DashboardRequestHandler, EngineAccessor } from "./adapters/frameworks/base.js";
+import { createDashboardRouter } from "./api/router.js";
+import { type StandaloneDashboardServer, startStandaloneDashboardServer } from "./api/server.js";
 import {
   createExpressErrorMiddleware,
   createExpressMiddleware,
@@ -25,7 +27,7 @@ export class NodeWatchClient {
   private initPromise: Promise<NodeWatchEngine> | null = null;
   private healthCollector: HealthCollector | null = null;
   private dashboardHandler: DashboardRequestHandler | null = null;
-  private dashboardServer: { close(): Promise<void> } | null = null;
+  private dashboardServer: StandaloneDashboardServer | null = null;
   private dbManager: { start(): Promise<void>; stop(): Promise<void>; instrumentClient<T>(name: string, client: T): T } | null = null;
   private initGeneration = 0;
 
@@ -88,14 +90,32 @@ export class NodeWatchClient {
       this.setDbManager(dbMgr);
       await dbMgr.start();
     }
+
+    if (engine.config.dashboard.enabled && engine.config.dashboard.mode !== "disabled" && this.healthCollector) {
+      const router = createDashboardRouter(engine, this.healthCollector);
+      this.setDashboardHandler(router);
+
+      if (engine.config.dashboard.port !== undefined) {
+        const srv = await startStandaloneDashboardServer(router, {
+          host: engine.config.dashboard.host,
+          port: engine.config.dashboard.port,
+          basePath: engine.config.dashboard.basePath,
+        });
+        this.setDashboardServer(srv);
+      }
+    }
   }
 
   public setDashboardHandler(handler: DashboardRequestHandler | null): void {
     this.dashboardHandler = handler;
   }
 
-  public setDashboardServer(server: { close(): Promise<void> } | null): void {
+  public setDashboardServer(server: StandaloneDashboardServer | null): void {
     this.dashboardServer = server;
+  }
+
+  public getDashboardUrl(): string | null {
+    return this.dashboardServer?.url ?? null;
   }
 
   public setDbManager(

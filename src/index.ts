@@ -101,6 +101,7 @@ export const captureError = defaultClient.captureError.bind(defaultClient);
 export const trackQuery = defaultClient.trackQuery.bind(defaultClient);
 export const instrumentDatabase = defaultClient.instrumentDatabase.bind(defaultClient);
 export const getHealth = defaultClient.getHealth.bind(defaultClient);
+export const getDashboardUrl = defaultClient.getDashboardUrl.bind(defaultClient);
 export const getEngine = defaultClient.getEngine.bind(defaultClient);
 export const flush = defaultClient.flush.bind(defaultClient);
 export const shutdown = defaultClient.shutdown.bind(defaultClient);
@@ -123,6 +124,7 @@ const NodeWatch = {
   trackQuery,
   instrumentDatabase,
   getHealth,
+  getDashboardUrl,
   getEngine,
   flush,
   shutdown,

@@ -1,0 +1,329 @@
+export function renderDashboardHtml(basePath: string, appName: string): string {
+  const escapedName = appName.replace(/[<>&"']/g, (c) => {
+    const map: Record<string, string> = { "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&#39;" };
+    return map[c] ?? c;
+  });
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NodeWatch — ${escapedName}</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --border: #263248;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 24px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    select, input, button {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 13px;
+    }
+    button { cursor: pointer; }
+    button:hover { border-color: var(--accent); }
+    button.active { background: var(--accent); color: #0b1120; font-weight: 600; border-color: var(--accent); }
+    nav {
+      display: flex;
+      gap: 8px;
+      padding: 12px 24px;
+      border-bottom: 1px solid var(--border);
+      overflow-x: auto;
+    }
+    main { flex: 1; padding: 20px 24px; max-width: 1400px; width: 100%; margin: 0 auto; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .card-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    .card-val { font-size: 24px; font-weight: 700; margin-top: 6px; }
+    .card-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 18px;
+      overflow-x: auto;
+    }
+    .panel h3 { margin: 0 0 12px; font-size: 15px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    th { color: var(--muted); font-weight: 600; }
+    .badge { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; display: inline-block; }
+    .b-ok { background: rgba(34,197,94,.15); color: var(--ok); }
+    .b-warn { background: rgba(245,158,11,.15); color: var(--warn); }
+    .b-err { background: rgba(239,68,68,.15); color: var(--err); }
+    .chart-box { width: 100%; height: 180px; }
+    pre {
+      background: #070b14;
+      padding: 10px;
+      border-radius: 6px;
+      overflow-x: auto;
+      font-size: 12px;
+      color: #cbd5e1;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .auth-banner {
+      background: rgba(245,158,11,.12);
+      border: 1px solid var(--warn);
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    footer {
+      text-align: center;
+      padding: 14px 24px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 12px;
+      background: var(--surface);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="dot" id="healthDot"></span>
+      <span>NodeWatch</span>
+      <span style="color:var(--muted);font-weight:400;font-size:13px" id="envBadge"></span>
+    </div>
+    <div class="controls">
+      <select id="projectSelect" title="Project"></select>
+      <select id="windowSelect" title="Time Range">
+        <option value="900000">Last 15m</option>
+        <option value="3600000" selected>Last 1h</option>
+        <option value="86400000">Last 24h</option>
+        <option value="604800000">Last 7d</option>
+      </select>
+      <button id="refreshBtn">Refresh</button>
+    </div>
+  </header>
+
+  <nav id="tabs">
+    <button class="active" data-tab="overview">Overview</button>
+    <button data-tab="requests">Requests</button>
+    <button data-tab="logs">Logs</button>
+    <button data-tab="errors">Errors</button>
+    <button data-tab="databases">Databases</button>
+    <button data-tab="health">System Health</button>
+  </nav>
+
+  <main>
+    <div class="auth-banner" id="authBanner">
+      <span>API Key required:</span>
+      <input type="password" id="apiKeyInput" placeholder="Enter X-NodeWatch-Key" />
+      <button id="saveKeyBtn">Unlock</button>
+    </div>
+    <div id="content">Loading telemetry...</div>
+  </main>
+
+  <footer>powered by node watch -Raithatha Harsh</footer>
+
+  <script>
+    const BASE = ${JSON.stringify(basePath)};
+    let activeTab = "overview";
+    let apiKey = sessionStorage.getItem("nw_api_key") || "";
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    async function apiGet(path) {
+      const headers = {};
+      if (apiKey) headers["x-nodewatch-key"] = apiKey;
+      const res = await fetch(BASE + "/api" + path, { headers });
+      if (res.status === 401) {
+        document.getElementById("authBanner").style.display = "flex";
+        throw new Error("Unauthorized");
+      }
+      document.getElementById("authBanner").style.display = "none";
+      return res.json();
+    }
+
+    function fmtBytes(b) {
+      if (!b && b !== 0) return "-";
+      if (b < 1024) return b + " B";
+      if (b < 1048576) return (b / 1024).toFixed(1) + " KB";
+      return (b / 1048576).toFixed(1) + " MB";
+    }
+
+    function fmtTime(ts) {
+      return new Date(ts).toLocaleTimeString();
+    }
+
+    function renderSeriesSvg(series) {
+      if (!series || series.length === 0) return '<div style="color:var(--muted);font-size:13px">No request time-series data in selected window.</div>';
+      const w = 800, h = 160, pad = 20;
+      const maxReq = Math.max(1, ...series.map((s) => s.requests));
+      const pts = series.map((s, i) => {
+        const x = series.length === 1 ? w / 2 : pad + (i / (series.length - 1)) * (w - pad * 2);
+        const y = h - pad - (s.requests / maxReq) * (h - pad * 2);
+        return x.toFixed(1) + "," + y.toFixed(1);
+      }).join(" ");
+      return '<svg class="chart-box" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none">' +
+        '<polyline fill="none" stroke="#38bdf8" stroke-width="2.5" points="' + pts + '"/>' +
+        '</svg>';
+    }
+
+    async function loadProjects() {
+      const data = await apiGet("/projects");
+      const sel = document.getElementById("projectSelect");
+      const prev = sel.value;
+      sel.innerHTML = (data.projects || []).map((p) =>
+        '<option value="' + esc(p.id) + '">' + esc(p.name) + ' (' + esc(p.environment) + ')</option>'
+      ).join("") || '<option value="">Default Project</option>';
+      if (prev && Array.from(sel.options).some((o) => o.value === prev)) sel.value = prev;
+    }
+
+    async function render() {
+      const content = document.getElementById("content");
+      try {
+        await loadProjects();
+        const projectId = document.getElementById("projectSelect").value;
+        const windowMs = Number(document.getElementById("windowSelect").value || 3600000);
+        const from = Date.now() - windowMs;
+        const q = "?projectId=" + encodeURIComponent(projectId) + "&from=" + from;
+
+        if (activeTab === "overview") {
+          const ov = await apiGet("/overview" + q);
+          const m = ov.metrics || {};
+          const h = ov.health?.live || {};
+          document.getElementById("envBadge").textContent = ov.project ? (ov.project.name + " · " + ov.project.environment) : "";
+          content.innerHTML =
+            '<div class="grid">' +
+              '<div class="card"><div class="card-label">Total Requests</div><div class="card-val">' + (m.totalRequests ?? 0) + '</div><div class="card-sub">' + (m.rpm ?? 0) + ' req/min</div></div>' +
+              '<div class="card"><div class="card-label">Error Rate</div><div class="card-val">' + (m.errorRatePercent ?? 0) + '%</div><div class="card-sub">' + (m.errorRequests ?? 0) + ' 5xx responses</div></div>' +
+              '<div class="card"><div class="card-label">Latency (p95 / p99)</div><div class="card-val">' + (m.p95DurationMs ?? 0) + ' ms</div><div class="card-sub">avg ' + (m.avgDurationMs ?? 0) + ' ms · p99 ' + (m.p99DurationMs ?? 0) + ' ms</div></div>' +
+              '<div class="card"><div class="card-label">Process RSS / Lag</div><div class="card-val">' + fmtBytes(h.rssBytes) + '</div><div class="card-sub">EL lag ' + (h.eventLoopLagMs ?? 0) + ' ms · up ' + (h.uptimeSec ?? 0) + 's</div></div>' +
+            '</div>' +
+            '<div class="panel"><h3>Request Volume Over Time</h3>' + renderSeriesSvg(m.timeSeries) + '</div>' +
+            '<div class="panel"><h3>Top Slow Routes</h3><table><thead><tr><th>Method</th><th>Route</th><th>Count</th><th>Avg (ms)</th><th>Max (ms)</th></tr></thead><tbody>' +
+            ((m.topSlowRoutes || []).map((r) =>
+              '<tr><td>' + esc(r.method) + '</td><td>' + esc(r.route) + '</td><td>' + r.count + '</td><td>' + r.avgDurationMs + '</td><td>' + r.maxDurationMs + '</td></tr>'
+            ).join("") || '<tr><td colspan="5" style="color:var(--muted)">No routes recorded yet.</td></tr>') +
+            '</tbody></table></div>';
+        } else if (activeTab === "requests") {
+          const data = await apiGet("/requests" + q + "&limit=100");
+          content.innerHTML = '<div class="panel"><h3>Recent Requests (' + (data.total ?? 0) + ')</h3><table><thead><tr><th>Time</th><th>Method</th><th>Path</th><th>Status</th><th>Duration</th><th>Slow</th></tr></thead><tbody>' +
+            ((data.items || []).map((r) => {
+              const cls = r.statusCode >= 500 ? "b-err" : r.statusCode >= 400 ? "b-warn" : "b-ok";
+              return '<tr><td>' + fmtTime(r.timestamp) + '</td><td>' + esc(r.method) + '</td><td>' + esc(r.route || r.path) + '</td><td><span class="badge ' + cls + '">' + r.statusCode + '</span></td><td>' + r.durationMs + ' ms</td><td>' + (r.isSlow ? '<span class="badge b-warn">SLOW</span>' : '-') + '</td></tr>';
+            }).join("") || '<tr><td colspan="6" style="color:var(--muted)">No requests yet.</td></tr>') +
+            '</tbody></table></div>';
+        } else if (activeTab === "logs") {
+          const data = await apiGet("/logs" + q + "&limit=100");
+          content.innerHTML = '<div class="panel"><h3>Application Logs (' + (data.total ?? 0) + ')</h3><table><thead><tr><th>Time</th><th>Level</th><th>Message</th><th>Trace</th></tr></thead><tbody>' +
+            ((data.items || []).map((l) => {
+              const cls = l.level === "error" || l.level === "fatal" ? "b-err" : l.level === "warn" ? "b-warn" : "b-ok";
+              return '<tr><td>' + fmtTime(l.timestamp) + '</td><td><span class="badge ' + cls + '">' + esc(l.level) + '</span></td><td style="white-space:normal">' + esc(l.message) + '</td><td>' + esc(l.traceId || "-") + '</td></tr>';
+            }).join("") || '<tr><td colspan="4" style="color:var(--muted)">No logs recorded yet.</td></tr>') +
+            '</tbody></table></div>';
+        } else if (activeTab === "errors") {
+          const data = await apiGet("/errors" + q + "&limit=50");
+          content.innerHTML = '<div class="panel"><h3>Grouped Errors (' + (data.total ?? 0) + ')</h3>' +
+            ((data.items || []).map((e) =>
+              '<div style="border-bottom:1px solid var(--border);padding:12px 0">' +
+                '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
+                  '<strong>' + esc(e.name) + ': ' + esc(e.message) + '</strong>' +
+                  '<span class="badge b-err">' + e.occurrenceCount + 'x · Last ' + fmtTime(e.lastSeenAt) + '</span>' +
+                '</div>' +
+                (e.latestStackTrace ? '<pre>' + esc(e.latestStackTrace) + '</pre>' : '') +
+              '</div>'
+            ).join("") || '<div style="color:var(--muted)">No errors captured.</div>') +
+            '</div>';
+        } else if (activeTab === "databases") {
+          const data = await apiGet("/databases" + q);
+          content.innerHTML = '<div class="panel"><h3>Database Connections</h3><table><thead><tr><th>Connection</th><th>Type</th><th>Status</th><th>Latency</th><th>Active/Max</th><th>Size</th><th>Locks</th></tr></thead><tbody>' +
+            ((data.metrics || []).map((d) => {
+              const cls = d.status === "up" ? "b-ok" : "b-err";
+              return '<tr><td>' + esc(d.connectionName) + '</td><td>' + esc(d.dbType) + '</td><td><span class="badge ' + cls + '">' + esc(d.status) + '</span></td><td>' + d.latencyMs + ' ms</td><td>' + (d.activeConnections ?? "-") + ' / ' + (d.maxConnections ?? "-") + '</td><td>' + fmtBytes(d.dbSizeBytes) + '</td><td>' + (d.activeLocks ?? "-") + '</td></tr>';
+            }).join("") || '<tr><td colspan="7" style="color:var(--muted)">No database monitors configured.</td></tr>') +
+            '</tbody></table></div>' +
+            '<div class="panel"><h3>Recent Slow Queries</h3><table><thead><tr><th>Time</th><th>Connection</th><th>Duration</th><th>Fingerprint</th></tr></thead><tbody>' +
+            ((data.slowQueries || []).map((qItem) =>
+              '<tr><td>' + fmtTime(qItem.timestamp) + '</td><td>' + esc(qItem.connectionName) + '</td><td>' + qItem.durationMs + ' ms</td><td style="white-space:normal">' + esc(qItem.fingerprint) + '</td></tr>'
+            ).join("") || '<tr><td colspan="4" style="color:var(--muted)">No slow queries recorded.</td></tr>') +
+            '</tbody></table></div>';
+        } else if (activeTab === "health") {
+          const h = await apiGet("/health");
+          const cfg = await apiGet("/config");
+          content.innerHTML =
+            '<div class="grid">' +
+              '<div class="card"><div class="card-label">Node.js</div><div class="card-val">' + esc(h.live?.nodeVersion) + '</div><div class="card-sub">PID ' + (h.live?.pid ?? "-") + '</div></div>' +
+              '<div class="card"><div class="card-label">Heap Used</div><div class="card-val">' + fmtBytes(h.live?.heapUsedBytes) + '</div><div class="card-sub">Total ' + fmtBytes(h.live?.heapTotalBytes) + '</div></div>' +
+              '<div class="card"><div class="card-label">Queue Size</div><div class="card-val">' + (h.internal?.queueSize ?? 0) + ' / ' + (h.internal?.queueCapacity ?? 0) + '</div><div class="card-sub">Dropped ' + (h.internal?.droppedEvents ?? 0) + '</div></div>' +
+            '</div>' +
+            '<div class="panel"><h3>Sanitized Configuration</h3><pre>' + esc(JSON.stringify(cfg, null, 2)) + '</pre></div>';
+        }
+      } catch (err) {
+        if (err && err.message !== "Unauthorized") {
+          content.innerHTML = '<div class="panel" style="color:var(--err)">Failed to load telemetry: ' + esc(err.message) + '</div>';
+        }
+      }
+    }
+
+    document.getElementById("tabs").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-tab]");
+      if (!btn) return;
+      activeTab = btn.dataset.tab;
+      document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b === btn));
+      void render();
+    });
+
+    document.getElementById("refreshBtn").addEventListener("click", () => void render());
+    document.getElementById("projectSelect").addEventListener("change", () => void render());
+    document.getElementById("windowSelect").addEventListener("change", () => void render());
+    document.getElementById("saveKeyBtn").addEventListener("click", () => {
+      apiKey = document.getElementById("apiKeyInput").value.trim();
+      sessionStorage.setItem("nw_api_key", apiKey);
+      void render();
+    });
+
+    void render();
+  </script>
+</body>
+</html>`;
+}
