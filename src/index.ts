@@ -1,3 +1,5 @@
+import { defaultClient, NodeWatchClient } from "./sdk.js";
+
 export {
   defineConfig,
   type AppConfig,
@@ -62,7 +64,63 @@ export { normalizeAndFingerprintError } from "./core/fingerprint.js";
 export { BoundedRingBuffer } from "./core/queue.js";
 export { TelemetryRedactor } from "./core/redactor.js";
 
+export { HealthCollector, type LiveHealthReport } from "./collectors/health-collector.js";
+export type { AdapterOptions, DashboardRequestHandler } from "./adapters/frameworks/base.js";
+export type { ExpressErrorMiddleware, ExpressMiddleware } from "./adapters/frameworks/express.js";
+export type { FastifyPlugin } from "./adapters/frameworks/fastify.js";
+export type { HonoMiddleware } from "./adapters/frameworks/hono.js";
+export type { KoaMiddleware, NodeHttpRequestHandler } from "./adapters/frameworks/node-http.js";
+
 export { getMongoCollectionSpecs } from "./storage/schemas/mongodb.js";
 export { getMysqlSchemaSql } from "./storage/schemas/mysql.js";
 export { getPostgresSchemaSql } from "./storage/schemas/postgres.js";
 export { SqliteStorageAdapter } from "./storage/sqlite/adapter.js";
+
+export { NodeWatchClient } from "./sdk.js";
+
+export const init = defaultClient.init.bind(defaultClient);
+export const create = (): NodeWatchClient => new NodeWatchClient();
+export const express = defaultClient.express.bind(defaultClient);
+export const expressErrorHandler = defaultClient.expressErrorHandler.bind(defaultClient);
+export const fastify = defaultClient.fastify;
+export const hono = defaultClient.hono.bind(defaultClient);
+export const koa = defaultClient.koa.bind(defaultClient);
+export const http = defaultClient.http.bind(defaultClient);
+export const trackRequest = defaultClient.trackRequest.bind(defaultClient);
+export const log = defaultClient.log.bind(defaultClient);
+export const info = defaultClient.info.bind(defaultClient);
+export const warn = defaultClient.warn.bind(defaultClient);
+export const error = defaultClient.error.bind(defaultClient);
+export const captureError = defaultClient.captureError.bind(defaultClient);
+export const trackQuery = defaultClient.trackQuery.bind(defaultClient);
+export const instrumentDatabase = defaultClient.instrumentDatabase.bind(defaultClient);
+export const getHealth = defaultClient.getHealth.bind(defaultClient);
+export const getEngine = defaultClient.getEngine.bind(defaultClient);
+export const flush = defaultClient.flush.bind(defaultClient);
+export const shutdown = defaultClient.shutdown.bind(defaultClient);
+
+const NodeWatch = {
+  init,
+  create,
+  express,
+  expressErrorHandler,
+  fastify,
+  hono,
+  koa,
+  http,
+  trackRequest,
+  log,
+  info,
+  warn,
+  error,
+  captureError,
+  trackQuery,
+  instrumentDatabase,
+  getHealth,
+  getEngine,
+  flush,
+  shutdown,
+  NodeWatchClient,
+};
+
+export default NodeWatch;
