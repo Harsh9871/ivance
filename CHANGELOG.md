@@ -4,6 +4,11 @@ All notable changes to **NodeWatch** are documented in this file.
 
 The format follows [Semantic Versioning](https://semver.org/).
 
+## [4.4.0] - 2026-12-08
+
+### Changed
+- **Glassmorphism & Bento Grid UI ([ui.ts](src/dashboard/ui.ts))**: Upgraded the dashboard to frosted translucent glass surfaces (`backdrop-filter: blur(18px)`), ambient depth gradients, an asymmetric 12-column Bento Grid on Overview combining traffic KPIs, throughput charts, live CPU/Memory/Disk meters, connected DB pulse & query previews, slow routes, and incident feeds, plus smooth cubic-bezier transitions and tab-change animations without SSE flicker.
+
 ## [4.3.1] - 2026-12-03
 
 ### Added
