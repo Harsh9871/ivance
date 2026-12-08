@@ -1,26 +1,28 @@
 # AGENTS.md — Repository Instructions for Nodivance & Pyivance
 
 ## Dual-Runtime Vision (`nodivance` + `pyivance`)
-This repository houses **`nodivance`** (Node.js / TypeScript: `npm install nodivance`) and its sibling Python ecosystem runtime **`pyivance`** (`pip install pyivance`), developed alongside Node.js with shared telemetry semantics and dashboard parity.
+This monorepo houses **`nodivance`** in [`node/`](node/) (`npm install nodivance`) and its sibling Python ecosystem runtime **`pyivance`** in [`python/`](python/) (`pip install pyivance`), developed alongside Node.js with shared telemetry semantics and dashboard parity.
 
-### Python Package (`pyivance`) Rules
+### Python Package (`pyivance` in `python/`) Rules
 - **Package Name**: `pyivance` (`pip install pyivance`).
-- **Version Parity**: Keep `pyivance` matched to the same semantic version as `nodivance` in `package.json` (e.g., `4.4.0` ↔ `4.4.0`) across coordinated releases.
-- **Serve Self-Contained HTML Only (No Separate SPA Build)**:
+- **Version Parity**: Keep `pyivance` in [`python/pyproject.toml`](python/pyproject.toml) matched to the same semantic version as `nodivance` in [`node/package.json`](node/package.json) (e.g., `4.4.0` ↔ `4.4.0`) across coordinated releases.
+- **Framework Scope & Shared Host Port**:
+  - Focus first-class middleware/integration support on **FastAPI**, **Flask**, and **Django**, sharing the host application port with dashboard route `base_path` configured in **`config.pyivance.py`** (or `pyivance.config.py`).
+- **Render Lightweight HTML Template (No Separate SPA Build)**:
   - Do **not** introduce React/Vite/Next/Node frontend build steps for Python.
-  - Serve the single-file self-contained HTML/CSS/JS telemetry dashboard directly from Python, matching the `nodivance` UI design ([`src/dashboard/ui.ts`](src/dashboard/ui.ts)): Glassmorphism + Bento Grid layout, sticky top navbar + centered tab strip, sticky bottom watermark footer (`powered by ... -Raithatha Harsh`), and interactive SVG charts.
+  - Render the self-contained HTML/CSS/JS telemetry dashboard template using a lightweight Python template engine (`jinja2` with stdlib fallback), matching the `nodivance` UI design ([`node/src/dashboard/ui.ts`](node/src/dashboard/ui.ts)): Glassmorphism + Bento Grid layout, sticky top navbar + centered tab strip, sticky bottom watermark footer (`powered by pyivance - Raithatha Harsh`), and interactive SVG charts.
 - **Lightweight Runtime with Built-In SSE**:
-  - Keep `pyivance` ultra-lightweight with zero heavy required third-party dependencies (prefer Python stdlib `sqlite3`, `asyncio`, `threading`, `http.server` / ASGI & WSGI adapters for FastAPI, Starlette, Flask, Django).
+  - Keep `pyivance` ultra-lightweight (`sqlite3`, `asyncio`, `threading`, `contextvars`, `http.server` + thin ASGI/WSGI adapters for FastAPI, Flask, and Django).
   - Support real-time **Server-Sent Events (`text/event-stream`)** out of the box (`event: connected`, `event: heartbeat`, `event: update`) so the HTML UI streams live updates automatically without polling/reloading.
 - **Shared API & Telemetry Contract**:
   - Mirror the dashboard JSON endpoints (`/api/overview`, `/api/requests`, `/api/logs`, `/api/errors`, `/api/databases`, `/api/server`, `/api/jobs`, `/api/analytics`, `/api/custom-metrics`, `/api/security`, `/api/alerts`, `/api/health`, `/api/config`, `/api/stream`) so the single-file HTML shell works identically across Node and Python.
 
 ---
 
-## Node.js Package (`nodivance`) Engineering Rules
-- **Zero Runtime Dependencies**: Keep `dependencies` empty in [`package.json`](package.json); integrations (`express`, `fastify`, `hono`, `pg`, `mysql2`, `mongodb`, `better-sqlite3`, `jiti`) remain optional `peerDependencies`.
-- **Safe Local Playground**: Local dev files under `.playground/` are excluded via `.git/info/exclude` — never commit `.playground/` or mutate the local `bjv` PostgreSQL database during demos (read-only `SELECT` queries only).
-- **Testing & Verification**: Run `npm run test:report` (`tsc --noEmit`, `tsup`, and `node --test` suites updating [`docs/VERIFICATION.md`](docs/VERIFICATION.md)) before merging any code change.
+## Node.js Package (`nodivance` in `node/`) Engineering Rules
+- **Zero Runtime Dependencies**: Keep `dependencies` empty in [`node/package.json`](node/package.json); integrations (`express`, `fastify`, `hono`, `pg`, `mysql2`, `mongodb`, `better-sqlite3`, `jiti`) remain optional `peerDependencies`.
+- **Safe Local Playground**: Local dev files under `node/.playground/` are excluded via `.git/info/exclude` — never commit `node/.playground/` or mutate the local `bjv` PostgreSQL database during demos (read-only `SELECT` queries only).
+- **Testing & Verification**: Run `cd node && npm run test:report` (`tsc --noEmit`, `tsup`, and `node --test` suites updating [`node/docs/VERIFICATION.md`](node/docs/VERIFICATION.md)) before merging any code change.
 - **Git & Release Flow**:
   - Branch features from `dev` (`feat/<topic>`), merge `--no-ff` into `dev`, merge `--no-ff` into `main`, tag annotated releases (`vX.Y.Z`), and push to `origin`.
-  - Never run `npm publish` with `sudo` (user publishes manually from normal user shell).
+  - Never run `npm publish` with `sudo` (user publishes manually from normal user shell inside `node/`).
