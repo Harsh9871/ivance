@@ -29,8 +29,8 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/Harsh9871/nodivance"
-Repository = "https://github.com/Harsh9871/nodivance"
+Homepage = "https://github.com/Harsh9871/ivance"
+Repository = "https://github.com/Harsh9871/ivance"
 
 [tool.setuptools.packages.find]
 where = ["src"]
