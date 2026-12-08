@@ -22,11 +22,11 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Harsh9871/nodivance.git"
+    "url": "git+https://github.com/Harsh9871/ivance.git"
   },
-  "homepage": "https://github.com/Harsh9871/nodivance#readme",
+  "homepage": "https://github.com/Harsh9871/ivance#readme",
   "bugs": {
-    "url": "https://github.com/Harsh9871/nodivance/issues"
+    "url": "https://github.com/Harsh9871/ivance/issues"
   },
   "engines": {
     "node": ">=20.11.0"
