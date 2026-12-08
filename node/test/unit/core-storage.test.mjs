@@ -132,6 +132,20 @@ test("SqliteStorageAdapter auto-initializes .nodewatch, writes batches, queries 
     const pruned = await engine.storage.pruneBefore(Date.now() + 10_000);
     assert.ok(pruned.deletedRows >= 4);
 
+    // Persistent monthly NDJSON log file verification + month expiry pruning
+    const nowDt = new Date();
+    const curYm = `${nowDt.getUTCFullYear()}-${String(nowDt.getUTCMonth() + 1).padStart(2, "0")}`;
+    const curLogFile = path.join(cfg.storage.logsDir, `app-${curYm}.ndjson`);
+    assert.ok(fs.existsSync(curLogFile), `Expected persisted monthly log file ${curLogFile}`);
+    assert.match(fs.readFileSync(curLogFile, "utf8"), /Checkout started/);
+
+    const oldFile = path.join(cfg.storage.logsDir, "app-2020-01.ndjson");
+    fs.writeFileSync(oldFile, '{"level":"info","message":"expired"}\n', "utf8");
+    const cleanRes = await engine.runRetentionCleanup(Date.now());
+    assert.equal(cleanRes.deletedLogFiles, 1);
+    assert.equal(fs.existsSync(oldFile), false);
+    assert.equal(fs.existsSync(curLogFile), true);
+
     await engine.shutdown();
 
     // Verify autoMigrate: false throws cleanly on fresh unmigrated DB

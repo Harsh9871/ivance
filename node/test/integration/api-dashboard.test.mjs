@@ -75,6 +75,42 @@ test("builtin mode mounts dashboard UI with watermark and authenticated APIs on 
       const logs = await logsRes.json();
       assert.equal(logs.total, 1);
 
+      // Pagination across logs & database query logs
+      for (let i = 0; i < 4; i++) {
+        nw.info(`paginated log #${i}`);
+        nw.trackQuery("pg_main", `SELECT ${i} FROM items WHERE id = ${i}`, 12 + i);
+      }
+      await nw.flush();
+
+      const allLogsRes = await fetch(`${baseUrl}/_nodewatch/api/logs?limit=20&offset=0`, { headers });
+      const allLogs = await allLogsRes.json();
+
+      const pagedLogsRes = await fetch(`${baseUrl}/_nodewatch/api/logs?limit=2&offset=2`, { headers });
+      const pagedLogs = await pagedLogsRes.json();
+      assert.equal(pagedLogs.total, allLogs.total);
+      assert.ok(pagedLogs.total >= 5);
+      assert.equal(pagedLogs.limit, 2);
+      assert.equal(pagedLogs.offset, 2);
+      assert.equal(pagedLogs.items.length, 2);
+      assert.deepEqual(
+        pagedLogs.items.map((x) => x.id),
+        allLogs.items.slice(2, 4).map((x) => x.id)
+      );
+
+      const allDbRes = await fetch(`${baseUrl}/_nodewatch/api/databases?limit=20&offset=0`, { headers });
+      const allDb = await allDbRes.json();
+
+      const pagedDbRes = await fetch(`${baseUrl}/_nodewatch/api/databases?limit=2&offset=1`, { headers });
+      const pagedDb = await pagedDbRes.json();
+      assert.equal(pagedDb.queryLogsTotal, 4);
+      assert.equal(pagedDb.queryLogsLimit, 2);
+      assert.equal(pagedDb.queryLogsOffset, 1);
+      assert.equal(pagedDb.queryLogs.length, 2);
+      assert.deepEqual(
+        pagedDb.queryLogs.map((x) => x.id),
+        allDb.queryLogs.slice(1, 3).map((x) => x.id)
+      );
+
       const cfgRes = await fetch(`${baseUrl}/_nodewatch/api/config`, { headers });
       const cfg = await cfgRes.json();
       assert.equal(cfg.dashboard.auth.apiKey, "[REDACTED]");

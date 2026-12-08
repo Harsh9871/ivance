@@ -70,8 +70,12 @@ export interface StorageConfig {
   tablePrefix?: string;
   /** Automatically run schema migrations on startup (default: true) */
   autoMigrate?: boolean;
-  /** Data retention period e.g. "7d", "24h", "30d" (default: "7d") */
+  /** Data retention period e.g. "7d", "24h", "30d", "3mo", "6mo" (default: "7d") */
   retention?: string;
+  /** Maintain logs and telemetry for this many months (overrides retention when set) */
+  retentionMonths?: number;
+  /** Persist application logs as monthly rolling NDJSON files under storage/logs (default: true) */
+  persistLogs?: boolean;
 }
 
 export interface PerformanceConfig {
@@ -216,7 +220,9 @@ export interface ResolvedNodeWatchConfig {
     tablePrefix: string;
     autoMigrate: boolean;
     retention: string;
+    retentionMonths?: number;
     retentionMs: number;
+    persistLogs: boolean;
   };
   performance: Required<PerformanceConfig>;
   security: Required<SecurityConfig>;

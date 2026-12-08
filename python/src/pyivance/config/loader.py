@@ -120,6 +120,25 @@ def _load_python_config_module(file_path: Path) -> dict[str, Any]:
     return assembled
 
 
+_DURATION_RE = re.compile(r"^(\d+)(ms|s|m|h|d|w|mo)$", re.IGNORECASE)
+_DURATION_UNITS = {
+    "ms": 1,
+    "s": 1000,
+    "m": 60 * 1000,
+    "h": 3600 * 1000,
+    "d": 86400 * 1000,
+    "w": 7 * 86400 * 1000,
+    "mo": 30 * 86400 * 1000,
+}
+
+
+def parse_duration_ms(raw: str) -> int:
+    m = _DURATION_RE.match(raw.strip())
+    if not m:
+        raise ValueError(f'Invalid retention duration "{raw}". Expected e.g. "7d", "30d", "3mo", "12mo".')
+    return int(m.group(1)) * _DURATION_UNITS[m.group(2).lower()]
+
+
 def _derive_project_id(name: str, environment: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:32] or "app"
     digest = hashlib.sha256(f"{name}:{environment}".encode("utf-8")).hexdigest()[:8]
@@ -169,6 +188,22 @@ def load_and_resolve_config(
     stor_path = Path(str(stor_raw.get("path") or ".pyivance/pyivance.db"))
     if not stor_path.is_absolute():
         stor_path = (resolved_cwd / stor_path).resolve()
+    logs_dir = Path(str(stor_raw.get("logs_dir") or stor_raw.get("logsDir") or (stor_path.parent / "logs")))
+    if not logs_dir.is_absolute():
+        logs_dir = (resolved_cwd / logs_dir).resolve()
+
+    raw_months = stor_raw.get("retention_months", stor_raw.get("retentionMonths"))
+    retention_months = int(raw_months) if raw_months is not None else None
+    if retention_months is not None and retention_months <= 0:
+        raise ValueError("storage.retention_months must be positive.")
+    raw_ret = stor_raw.get("retention")
+    retention_str = str(raw_ret) if raw_ret is not None else (f"{retention_months}mo" if retention_months else "7d")
+    retention_ms = (
+        retention_months * 30 * 86400 * 1000
+        if (raw_ret is None and retention_months is not None)
+        else parse_duration_ms(retention_str)
+    )
+    persist_logs = bool(stor_raw.get("persist_logs", stor_raw.get("persistLogs", True)))
 
     perf_raw = merged.get("performance") or {}
     srv_raw = merged.get("server") or {}
@@ -201,7 +236,11 @@ def load_and_resolve_config(
         "storage": {
             "type": str(stor_raw.get("type", "sqlite")),
             "path": str(stor_path),
-            "retention": str(stor_raw.get("retention", "7d")),
+            "logs_dir": str(logs_dir),
+            "retention": retention_str,
+            "retention_months": retention_months,
+            "retention_ms": retention_ms,
+            "persist_logs": persist_logs,
         },
         "performance": {
             "max_queue_size": int(perf_raw.get("max_queue_size", perf_raw.get("maxQueueSize", 5000))),
