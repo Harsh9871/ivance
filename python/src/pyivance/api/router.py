@@ -166,9 +166,18 @@ class DashboardRouter:
 
         if api_path == "/databases":
             conn_name = sp.get("connectionName")
+            q_limit = min(limit, 200)
+            q_offset = offset
             metrics = st.query_db_metrics(project_id=project_id, from_ts=from_ts, to_ts=to_ts, limit=limit)
             slow = st.query_db_slow_queries(project_id=project_id, from_ts=from_ts, to_ts=to_ts, limit=limit)
-            logs_res = st.query_logs(project_id=project_id, from_ts=from_ts, to_ts=to_ts, limit=min(limit, 200), search=f"[DB:{conn_name}]" if conn_name else "[DB:")
+            logs_res = st.query_logs(
+                project_id=project_id,
+                from_ts=from_ts,
+                to_ts=to_ts,
+                limit=q_limit,
+                offset=q_offset,
+                search=f"[DB:{conn_name}]" if conn_name else "[DB:",
+            )
             q_logs = [
                 {
                     "id": l["id"],
@@ -184,7 +193,17 @@ class DashboardRouter:
                 for l in logs_res["items"]
                 if (l.get("meta") or {}).get("kind") == "db_query"
             ]
-            return _json_res(200, {"metrics": metrics, "slowQueries": slow, "queryLogs": q_logs})
+            return _json_res(
+                200,
+                {
+                    "metrics": metrics,
+                    "slowQueries": slow,
+                    "queryLogs": q_logs,
+                    "queryLogsTotal": logs_res["total"],
+                    "queryLogsLimit": logs_res["limit"],
+                    "queryLogsOffset": logs_res["offset"],
+                },
+            )
 
         if api_path == "/server":
             hist = st.query_system_metrics(project_id=project_id, from_ts=from_ts, to_ts=to_ts, limit=limit)

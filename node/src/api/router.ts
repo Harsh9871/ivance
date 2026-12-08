@@ -261,6 +261,8 @@ export function createDashboardRouter(
 
       if (apiPath === "/databases") {
         const connectionName = sp.get("connectionName") || undefined;
+        const qLimit = Math.min(limit ?? 50, 200);
+        const qOffset = offset ?? 0;
         const [metrics, slowQueries, dbLogRows] = await Promise.all([
           engine.storage.queryDbMetrics({ projectId, from, to, limit, connectionName }),
           engine.storage.queryDbSlowQueries({ projectId, from, to, limit, connectionName }),
@@ -268,7 +270,8 @@ export function createDashboardRouter(
             projectId,
             from,
             to,
-            limit: Math.min(limit ?? 100, 200),
+            limit: qLimit,
+            offset: qOffset,
             search: connectionName ? `[DB:${connectionName}]` : "[DB:",
           }),
         ]);
@@ -286,7 +289,14 @@ export function createDashboardRouter(
             error: typeof l.meta?.error === "string" ? l.meta.error : undefined,
             traceId: l.traceId,
           }));
-        return jsonResponse(200, { metrics, slowQueries, queryLogs });
+        return jsonResponse(200, {
+          metrics,
+          slowQueries,
+          queryLogs,
+          queryLogsTotal: dbLogRows.total,
+          queryLogsLimit: dbLogRows.limit,
+          queryLogsOffset: dbLogRows.offset,
+        });
       }
 
       if (apiPath === "/server") {

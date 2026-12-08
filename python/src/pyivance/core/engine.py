@@ -1,10 +1,18 @@
 from __future__ import annotations
 
+import calendar
+import datetime
+import json
+import os
+import re
 import threading
 import time
 import uuid
 from collections import deque
+from pathlib import Path
 from typing import Any, Callable
+
+_LOG_FILE_RE = re.compile(r"^app-(\d{4})-(\d{2})\.ndjson$")
 
 from ..config.loader import load_and_resolve_config
 from ..storage.sqlite_adapter import SqliteStorageAdapter
@@ -42,6 +50,12 @@ class PyivanceEngine:
         self._stop_event = threading.Event()
         self._closed = False
         self._started_at = time.time()
+        self._last_retention_check = time.monotonic()
+
+        self._persist_logs = bool(config["storage"].get("persist_logs", True))
+        self._logs_dir = Path(config["storage"]["logs_dir"])
+        if self._persist_logs:
+            self._logs_dir.mkdir(parents=True, exist_ok=True)
 
         interval_sec = max(0.05, float(config["performance"]["flush_interval_ms"]) / 1000.0)
         self._timer = threading.Thread(target=self._flush_loop, args=(interval_sec,), daemon=True, name="pyivance-flush")
@@ -56,8 +70,51 @@ class PyivanceEngine:
         while not self._stop_event.wait(interval_sec):
             try:
                 self.flush()
+                if time.monotonic() - self._last_retention_check >= 3600.0:
+                    self._last_retention_check = time.monotonic()
+                    self.run_retention_cleanup()
             except Exception:
                 pass
+
+    def _append_persistent_logs(self, batch: list[dict[str, Any]]) -> None:
+        if not self._persist_logs:
+            return
+        by_month: dict[str, list[str]] = {}
+        for ev in batch:
+            if ev.get("kind") != "log":
+                continue
+            dt = datetime.datetime.fromtimestamp(float(ev["timestamp"]) / 1000.0, tz=datetime.timezone.utc)
+            ym = f"{dt.year:04d}-{dt.month:02d}"
+            by_month.setdefault(ym, []).append(json.dumps(ev))
+        if not by_month:
+            return
+        self._logs_dir.mkdir(parents=True, exist_ok=True)
+        for ym, lines in by_month.items():
+            target = self._logs_dir / f"app-{ym}.ndjson"
+            with open(target, "a", encoding="utf-8") as fh:
+                fh.write("\n".join(lines) + "\n")
+
+    def run_retention_cleanup(self, now_ms: int | None = None) -> dict[str, int]:
+        ref_ms = now_ms if now_ms is not None else int(time.time() * 1000)
+        ret_ms = int(self.config["storage"]["retention_ms"])
+        cutoff = ref_ms - ret_ms
+        deleted_rows = self.storage.prune_before(cutoff)
+        deleted_files = 0
+        if self._persist_logs and self._logs_dir.exists():
+            for entry in os.listdir(self._logs_dir):
+                m = _LOG_FILE_RE.match(entry)
+                if not m:
+                    continue
+                year, month = int(m.group(1)), int(m.group(2))
+                last_day = calendar.monthrange(year, month)[1]
+                end_dt = datetime.datetime(year, month, last_day, 23, 59, 59, 999000, tzinfo=datetime.timezone.utc)
+                if int(end_dt.timestamp() * 1000) < cutoff:
+                    try:
+                        os.unlink(self._logs_dir / entry)
+                        deleted_files += 1
+                    except OSError:
+                        pass
+        return {"deletedRows": deleted_rows, "deletedLogFiles": deleted_files}
 
     def on_flush(self, callback: Callable[[int], None]) -> Callable[[], None]:
         with self._lock:
@@ -82,6 +139,7 @@ class PyivanceEngine:
                 batch = list(self._queue)
                 self._queue.clear()
             self.storage.write_batch(batch)
+            self._append_persistent_logs(batch)
             written = len(batch)
             listeners = list(self._listeners)
         for cb in listeners:
