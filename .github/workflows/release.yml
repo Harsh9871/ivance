@@ -1,4 +1,4 @@
-name: Publish to npm
+name: Publish Packages
 
 on:
   push:
@@ -6,8 +6,11 @@ on:
       - "v*"
 
 jobs:
-  publish:
+  publish-npm:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: node
     permissions:
       contents: read
       id-token: write
@@ -19,6 +22,7 @@ jobs:
           node-version: "24.x"
           registry-url: "https://registry.npmjs.org"
           cache: npm
+          cache-dependency-path: node/package-lock.json
       - run: npm ci
       - run: npm run typecheck
       - run: npm test

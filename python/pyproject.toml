@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pyivance"
+version = "4.4.0"
+description = "Lightweight observability, telemetry, and live SSE Bento dashboard for FastAPI, Flask, and Django."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Raithatha Harsh" }]
+keywords = ["monitoring", "observability", "apm", "fastapi", "flask", "django", "sse", "telemetry"]
+dependencies = [
+  "jinja2>=3.1.0",
+]
+
+[project.optional-dependencies]
+fastapi = ["fastapi>=0.100.0", "httpx>=0.25.0"]
+flask = ["flask>=2.2.0"]
+django = ["django>=4.2"]
+dev = [
+  "pytest>=8.0.0",
+  "fastapi>=0.100.0",
+  "httpx>=0.25.0",
+  "flask>=2.2.0",
+  "django>=4.2",
+]
+
+[project.urls]
+Homepage = "https://github.com/Harsh9871/nodivance"
+Repository = "https://github.com/Harsh9871/nodivance"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+pyivance = ["dashboard/templates/*.html"]
