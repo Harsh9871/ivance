@@ -9,6 +9,7 @@ from .adapters.db import TrackedDBAPIConnection, record_database_query_hit
 from .adapters.django_adapter import PyivanceDjangoMiddleware
 from .adapters.fastapi_adapter import PyivanceASGIMiddleware, attach_fastapi
 from .adapters.flask_adapter import PyivanceWSGIMiddleware, attach_flask
+from .adapters.postgres_monitor import DatabaseMonitorManager
 from .api.router import DashboardRouter
 from .api.sse import SseStreamManager
 from .collectors.health_collector import HealthCollector
@@ -26,6 +27,7 @@ class PyivanceClient:
         self._engine: PyivanceEngine | None = None
         self._health_collector: HealthCollector | None = None
         self._system_collector: SystemCollector | None = None
+        self._db_manager: DatabaseMonitorManager | None = None
         self._router: DashboardRouter | None = None
         self._sse_manager: SseStreamManager | None = None
 
@@ -39,6 +41,9 @@ class PyivanceClient:
             if engine.config["monitoring"]["server"]:
                 self._system_collector = SystemCollector(engine)
                 self._system_collector.start()
+            if engine.config["monitoring"]["database"] and engine.config.get("database"):
+                self._db_manager = DatabaseMonitorManager(engine)
+                self._db_manager.start()
             if engine.config["dashboard"]["enabled"] and engine.config["dashboard"]["mode"] != "disabled":
                 self._router = DashboardRouter(engine, self._health_collector)
                 self._sse_manager = SseStreamManager(engine)
@@ -200,6 +205,9 @@ class PyivanceClient:
 
     def shutdown(self) -> None:
         with self._lock:
+            if self._db_manager:
+                self._db_manager.stop()
+                self._db_manager = None
             if self._system_collector:
                 self._system_collector.stop()
                 self._system_collector = None
