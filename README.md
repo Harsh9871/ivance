@@ -1,4 +1,4 @@
-# Nodivance & Pyivance
+# Ivance — Nodivance & Pyivance
 
 Lightweight, self-contained application monitoring & observability platform with shared telemetry contracts, real-time SSE streaming, and a Glassmorphism + Bento Grid built-in dashboard.
 
@@ -6,8 +6,8 @@ Lightweight, self-contained application monitoring & observability platform with
 
 | Runtime | Package | Install | Directory | Version |
 | :--- | :--- | :--- | :--- | :---: |
-| **Node.js / TypeScript** | [`nodivance`](node/README.md) | `npm install nodivance` | [`node/`](node/) | `4.4.0` |
-| **Python 3.10+** | [`pyivance`](python/README.md) | `pip install pyivance` | [`python/`](python/) | `4.4.0` |
+| **Node.js / TypeScript** | [`nodivance`](node/README.md) | `npm install nodivance` | [`node/`](node/) | `4.5.0` |
+| **Python 3.10+** | [`pyivance`](python/README.md) | `pip install pyivance` | [`python/`](python/) | `4.5.0` |
 
 ## Architecture Highlights
 - **Shared Port & Configurable Route**: Mounts inline on your existing app port (Express/Fastify/Hono/Koa/NestJS in Node; **FastAPI, Flask, Django** in Python via `config.pyivance.py`).
