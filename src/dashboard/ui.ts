@@ -12,25 +12,26 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
   <title>Nodivance · ${escapedName}</title>
   <style>
     :root {
-      --bg: #07090d;
-      --chrome: #0d1017;
-      --tab-strip: #111520;
-      --surface: #10141d;
-      --surface-2: #161b27;
-      --surface-hover: #1c2333;
-      --border: #1e2536;
-      --border-strong: #2d374f;
-      --text: #e8ecf4;
-      --muted: #8b95ab;
-      --dim: #5d667d;
+      --bg: #05070d;
+      --chrome: rgba(10, 14, 24, 0.72);
+      --tab-strip: rgba(14, 19, 32, 0.62);
+      --surface: rgba(17, 23, 38, 0.56);
+      --surface-2: rgba(24, 32, 52, 0.64);
+      --surface-hover: rgba(34, 45, 72, 0.74);
+      --border: rgba(148, 163, 184, 0.14);
+      --border-strong: rgba(148, 163, 184, 0.26);
+      --glass-highlight: rgba(255, 255, 255, 0.10);
+      --text: #eef2ff;
+      --muted: #94a3b8;
+      --dim: #64748b;
       --accent: #38bdf8;
-      --accent-soft: rgba(56, 189, 248, 0.12);
+      --accent-soft: rgba(56, 189, 248, 0.14);
       --ok: #22c55e;
-      --ok-soft: rgba(34, 197, 94, 0.12);
+      --ok-soft: rgba(34, 197, 94, 0.14);
       --warn: #f59e0b;
-      --warn-soft: rgba(245, 158, 11, 0.12);
+      --warn-soft: rgba(245, 158, 11, 0.14);
       --err: #ef4444;
-      --err-soft: rgba(239, 68, 68, 0.12);
+      --err-soft: rgba(239, 68, 68, 0.14);
       --mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
@@ -43,8 +44,11 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
       height: 100dvh;
       overflow: hidden;
       background-color: var(--bg);
-      background-image: radial-gradient(rgba(56, 189, 248, 0.06) 1px, transparent 1px);
-      background-size: 24px 24px;
+      background-image:
+        radial-gradient(circle at 12% 16%, rgba(56, 189, 248, 0.14), transparent 38%),
+        radial-gradient(circle at 86% 82%, rgba(99, 102, 241, 0.14), transparent 40%),
+        radial-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 26px 26px;
       color: var(--text);
       font-family: var(--sans);
       -webkit-font-smoothing: antialiased;
@@ -53,22 +57,35 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
     body {
       display: flex;
       flex-direction: column;
+      position: relative;
     }
 
     @keyframes ssePulse {
-      0%, 100% { box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.16); }
-      50% { box-shadow: 0 0 0 5px rgba(56, 189, 248, 0.24); }
+      0%, 100% { box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.20); }
+      50% { box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.28); }
     }
 
-    /* Sticky Top Chrome: Navbar + Centered Tab Strip */
+    @keyframes tabEnter {
+      from { opacity: 0; transform: translateY(7px) scale(0.995); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    #content.tab-enter {
+      animation: tabEnter 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Sticky Top Chrome: Frosted Glass Navbar + Centered Tab Strip */
     .top-chrome {
       position: sticky;
       top: 0;
       z-index: 50;
       flex-shrink: 0;
       background: var(--chrome);
-      border-top: 1px solid rgba(56, 189, 248, 0.22);
+      backdrop-filter: blur(20px) saturate(150%);
+      -webkit-backdrop-filter: blur(20px) saturate(150%);
+      border-top: 1px solid rgba(56, 189, 248, 0.28);
       border-bottom: 1px solid var(--border);
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.32);
     }
 
     header {
@@ -77,9 +94,9 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding: 9px 22px;
+      padding: 10px 22px;
       border-bottom: 1px solid var(--border);
-      background: var(--chrome);
+      background: transparent;
     }
 
     .brand {
@@ -235,35 +252,34 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
       justify-content: center;
       align-items: center;
       flex-wrap: wrap;
-      gap: 2px;
-      padding: 6px 16px 0;
+      gap: 4px;
+      padding: 6px 16px 6px;
       background: var(--tab-strip);
     }
 
     nav#tabs button {
-      height: 32px;
+      height: 30px;
       padding: 0 12px;
       font-size: 12px;
       font-weight: 500;
       color: var(--muted);
       background: transparent;
       border: 1px solid transparent;
-      border-bottom: none;
-      border-radius: 6px 6px 0 0;
-      position: relative;
-      top: 1px;
+      border-radius: 8px;
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.2s ease;
     }
 
     nav#tabs button:hover {
       color: var(--text);
-      background: rgba(255, 255, 255, 0.035);
+      background: rgba(255, 255, 255, 0.06);
+      transform: translateY(-1px);
     }
 
     nav#tabs button.active {
-      color: var(--text);
-      background: var(--bg);
-      border-color: var(--border-strong);
-      border-top: 2px solid var(--accent);
+      color: #f0f9ff;
+      background: rgba(56, 189, 248, 0.14);
+      border-color: rgba(56, 189, 248, 0.36);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 4px 14px rgba(56, 189, 248, 0.12);
       font-weight: 600;
     }
 
@@ -302,9 +318,42 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
 
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
-      gap: 12px;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
       margin-bottom: 14px;
+    }
+
+    /* Bento Grid System */
+    .bento-grid {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+
+    .span-3 { grid-column: span 3; }
+    .span-4 { grid-column: span 4; }
+    .span-5 { grid-column: span 5; }
+    .span-6 { grid-column: span 6; }
+    .span-7 { grid-column: span 7; }
+    .span-8 { grid-column: span 8; }
+    .span-12 { grid-column: span 12; }
+
+    @media (max-width: 1120px) {
+      .span-3 { grid-column: span 6; }
+      .span-4, .span-5, .span-7, .span-8 { grid-column: span 12; }
+    }
+
+    @media (max-width: 640px) {
+      .span-3, .span-6 { grid-column: span 12; }
+    }
+
+    .bento-grid .panel,
+    .bento-grid .card {
+      margin-bottom: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
     }
 
     .split-grid {
@@ -317,11 +366,21 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
     .split-grid .panel { margin-bottom: 0; }
 
     .card {
-      background: linear-gradient(180deg, rgba(22, 27, 39, 0.9) 0%, rgba(16, 20, 29, 0.96) 100%);
+      background: linear-gradient(155deg, rgba(24, 32, 52, 0.58) 0%, rgba(13, 18, 30, 0.72) 100%);
+      backdrop-filter: blur(18px) saturate(145%);
+      -webkit-backdrop-filter: blur(18px) saturate(145%);
       border: 1px solid var(--border);
-      border-top-color: var(--border-strong);
-      border-radius: 7px;
-      padding: 14px 16px;
+      border-top-color: var(--glass-highlight);
+      border-radius: 14px;
+      padding: 16px 18px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.22s ease, box-shadow 0.24s ease;
+    }
+
+    .card:hover {
+      transform: translateY(-2px);
+      border-color: var(--border-strong);
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.11);
     }
 
     .card-label {
@@ -389,12 +448,43 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
     }
 
     .panel {
-      background: var(--surface);
+      background: linear-gradient(160deg, rgba(20, 27, 44, 0.56) 0%, rgba(12, 16, 28, 0.72) 100%);
+      backdrop-filter: blur(18px) saturate(145%);
+      -webkit-backdrop-filter: blur(18px) saturate(145%);
       border: 1px solid var(--border);
-      border-radius: 7px;
-      padding: 15px 16px;
+      border-top-color: var(--glass-highlight);
+      border-radius: 14px;
+      padding: 16px 18px;
       margin-bottom: 14px;
       overflow-x: auto;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      transition: border-color 0.22s ease, box-shadow 0.24s ease;
+    }
+
+    .panel:hover {
+      border-color: var(--border-strong);
+    }
+
+    .mini-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 11px;
+      margin-top: 8px;
+    }
+
+    .mini-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 11px;
     }
 
     .panel-head {
@@ -581,7 +671,7 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
       padding: 8px 0;
     }
 
-    /* Sticky Bottom Watermark Frame - Never Leaves Viewport */
+    /* Sticky Bottom Glass Watermark Frame - Never Leaves Viewport */
     footer {
       position: sticky;
       bottom: 0;
@@ -593,6 +683,8 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
       height: 32px;
       padding: 0 20px;
       background: var(--chrome);
+      backdrop-filter: blur(18px) saturate(145%);
+      -webkit-backdrop-filter: blur(18px) saturate(145%);
       border-top: 1px solid var(--border);
       color: var(--muted);
       font-family: var(--mono);
@@ -678,6 +770,7 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
     let lastProjectsSig = "";
     let lastSyncTs = 0;
     let sseEventCount = 0;
+    let shouldAnimateTab = true;
     const chartRegistry = {};
 
     function esc(s) {
@@ -893,13 +986,18 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
         const q = "?projectId=" + encodeURIComponent(projectId) + "&from=" + from;
 
         if (activeTab === "overview") {
-          const [ov, openErrs, firingAlerts] = await Promise.all([
+          const [ov, srv, dbs, openErrs, firingAlerts] = await Promise.all([
             apiGet("/overview" + q),
+            apiGet("/server" + q + "&limit=1"),
+            apiGet("/databases" + q + "&limit=20"),
             apiGet("/errors" + q + "&status=open&limit=1"),
             apiGet("/alerts" + q + "&status=firing&limit=5"),
           ]);
           const m = ov.metrics || {};
           const h = ov.health?.live || {};
+          const srvLatest = srv.latest || null;
+          const latestDbs = latestDbSnapshots(dbs.metrics || ov.databases || []);
+          const recentQueries = (dbs.queryLogs || []).slice(0, 3);
           const sb = m.statusBuckets || {};
           const totalReq = Number(m.totalRequests || 0);
           const b2 = Number(sb["2xx"] || 0), b3 = Number(sb["3xx"] || 0), b4 = Number(sb["4xx"] || 0), b5 = Number(sb["5xx"] || 0);
@@ -922,49 +1020,71 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
 
           const maxSlow = Math.max(1, ...(m.topSlowRoutes || []).map((r) => Number(r.maxDurationMs || 0)));
 
-          content.innerHTML =
-            '<div class="grid">' +
-              '<div class="card"><div class="card-label">Total Requests</div><div class="card-val">' + totalReq + '</div><div class="card-sub">' + (m.rpm ?? 0) + ' req/min · slow ' + (m.slowRequests ?? 0) + '</div>' + statusStrip + '</div>' +
-              '<div class="card"><div class="card-label">Error Rate</div><div class="card-val ' + errCls + '">' + errRate + '%</div><div class="card-sub">' + (m.errorRequests ?? 0) + ' 5xx · ' + b4 + ' 4xx</div></div>' +
-              '<div class="card"><div class="card-label">Latency (p95)</div><div class="card-val">' + (m.p95DurationMs ?? 0) + ' ms</div><div class="card-sub">avg ' + (m.avgDurationMs ?? 0) + ' ms · p99 ' + (m.p99DurationMs ?? 0) + ' ms</div></div>' +
-              '<div class="card"><div class="card-label">Process Memory</div><div class="card-val">' + fmtBytes(h.rssBytes) + '</div><div class="card-sub">lag ' + (h.eventLoopLagMs ?? 0) + ' ms · up ' + fmtUptime(h.uptimeSec) + '</div></div>' +
-            '</div>' +
-            '<div class="panel">' +
-              '<div class="panel-head">' +
-                '<h3>Request &amp; Error Throughput</h3>' +
-                '<div class="legend">' +
-                  '<span class="chart-readout" id="chart-ov-readout">Peak ' + peakRpm + ' req/bucket</span>' +
-                  '<span class="legend-item"><span class="legend-swatch" style="background:#38bdf8"></span>Requests</span>' +
-                  '<span class="legend-item"><span class="legend-swatch" style="background:#ef4444"></span>Errors</span>' +
+          const infraTile =
+            '<div class="panel span-4">' +
+              '<div class="panel-head"><h3>System &amp; DB Pulse</h3><div style="display:flex;gap:6px"><button class="btn-subtle" data-jump-tab="server">Server</button><button class="btn-subtle" data-jump-tab="databases">DBs</button></div></div>' +
+              (srvLatest
+                ? '<div>' +
+                    '<div class="mini-row" style="margin-top:2px"><span>CPU</span><span>' + srvLatest.cpuPercent + '% · Load ' + srvLatest.load1m + '</span></div>' + renderMeter(srvLatest.cpuPercent) +
+                    '<div class="mini-row"><span>Memory</span><span>' + fmtBytes(srvLatest.memUsedBytes) + ' / ' + fmtBytes(srvLatest.memTotalBytes) + ' (' + srvLatest.memPercent + '%)</span></div>' + renderMeter(srvLatest.memPercent) +
+                    '<div class="mini-row"><span>Disk</span><span>' + srvLatest.diskPercent + '% · RX ' + fmtBytes(srvLatest.netRxBytesSec) + '/s</span></div>' + renderMeter(srvLatest.diskPercent) +
+                  '</div>'
+                : '<div class="empty">Enable monitoring.server for host metrics.</div>') +
+              '<div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px">' +
+                '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">' +
+                  (latestDbs.length
+                    ? latestDbs.map((db) => '<span class="badge ' + (db.status === "up" ? "b-ok" : "b-err") + '">' + esc(db.connectionName) + ' · ' + esc(db.dbType) + ' · ' + esc(db.status) + ' (' + db.latencyMs + 'ms)</span>').join("")
+                    : '<span class="empty">No active DB monitors</span>') +
                 '</div>' +
+                (recentQueries.length
+                  ? recentQueries.map((ql) =>
+                      '<div class="mini-row" style="margin-top:5px;color:var(--muted)"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:74%">' + esc(ql.fingerprint) + '</span><span class="badge ' + (ql.slow ? "b-warn" : "b-ok") + '">' + ql.durationMs + 'ms</span></div>'
+                    ).join("")
+                  : '') +
               '</div>' +
-              renderInteractiveChart("chart-ov", m.timeSeries, [
-                { key: "requests", label: "Req", color: "#38bdf8" },
-                { key: "errors", label: "Err", color: "#ef4444" },
-              ], { timeKey: "bucketTs", fillArea: true }) +
-            '</div>' +
-            '<div class="split-grid">' +
-              '<div class="panel"><h3>Top Slow Routes</h3><table><thead><tr><th>Method</th><th>Route</th><th>Hits</th><th>Avg</th><th>Max</th></tr></thead><tbody>' +
-                ((m.topSlowRoutes || []).map((r) => {
-                  const barW = Math.max(8, Math.round((Number(r.maxDurationMs || 0) / maxSlow) * 100));
-                  return '<tr><td><span class="badge ' + methodBadgeClass(r.method) + '">' + esc(r.method) + '</span></td>' +
-                    '<td class="mono">' + esc(r.route) + '</td><td>' + r.count + '</td>' +
-                    '<td class="mono">' + r.avgDurationMs + ' ms</td>' +
-                    '<td class="mono">' + r.maxDurationMs + ' ms<div class="meter-track" style="margin-top:4px;height:3px"><div class="meter-fill ' + (r.maxDurationMs >= 500 ? 'm-warn' : 'm-ok') + '" style="width:' + barW + '%"></div></div></td></tr>';
-                }).join("") || '<tr><td colspan="5" class="empty">No routes recorded yet.</td></tr>') +
-              '</tbody></table></div>' +
-              '<div class="panel">' +
-                '<div class="panel-head"><h3>Databases &amp; Recent Errors</h3><button class="btn-subtle" data-jump-tab="errors">Inspect Errors</button></div>' +
-                ((ov.databases || []).length ? '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">' +
-                  latestDbSnapshots(ov.databases).map((db) =>
-                    '<span class="badge ' + (db.status === "up" ? "b-ok" : "b-err") + '">' + esc(db.connectionName) + ' (' + esc(db.dbType) + ') · ' + esc(db.status) + ' · ' + db.latencyMs + 'ms</span>'
-                  ).join("") + '</div>' : '') +
+            '</div>';
+
+          content.innerHTML =
+            '<div class="bento-grid">' +
+              '<div class="card span-3"><div class="card-label"><span>Total Requests</span><span class="badge b-info">' + (m.rpm ?? 0) + '/m</span></div><div class="card-val">' + totalReq + '</div><div class="card-sub">slow ' + (m.slowRequests ?? 0) + ' · 2xx ' + b2 + '</div>' + statusStrip + '</div>' +
+              '<div class="card span-3"><div class="card-label"><span>Latency (p95)</span><span class="badge b-dim">p99 ' + (m.p99DurationMs ?? 0) + 'ms</span></div><div class="card-val">' + (m.p95DurationMs ?? 0) + ' ms</div><div class="card-sub">avg ' + (m.avgDurationMs ?? 0) + ' ms</div></div>' +
+              '<div class="card span-3"><div class="card-label"><span>Error Rate</span><span class="badge ' + (errRate > 0 ? "b-err" : "b-ok") + '">' + (m.errorRequests ?? 0) + ' 5xx</span></div><div class="card-val ' + errCls + '">' + errRate + '%</div><div class="card-sub">' + b4 + ' client 4xx responses</div>' + renderMeter(Math.min(100, errRate * 4)) + '</div>' +
+              '<div class="card span-3"><div class="card-label"><span>Runtime RSS</span><span class="badge b-ok">' + fmtUptime(h.uptimeSec) + '</span></div><div class="card-val">' + fmtBytes(h.rssBytes) + '</div><div class="card-sub">event loop lag ' + (h.eventLoopLagMs ?? 0) + ' ms</div></div>' +
+              '<div class="panel span-8">' +
+                '<div class="panel-head">' +
+                  '<h3>Request &amp; Error Throughput</h3>' +
+                  '<div class="legend">' +
+                    '<span class="chart-readout" id="chart-ov-readout">Peak ' + peakRpm + ' req/bucket</span>' +
+                    '<span class="legend-item"><span class="legend-swatch" style="background:#38bdf8"></span>Requests</span>' +
+                    '<span class="legend-item"><span class="legend-swatch" style="background:#ef4444"></span>Errors</span>' +
+                  '</div>' +
+                '</div>' +
+                renderInteractiveChart("chart-ov", m.timeSeries, [
+                  { key: "requests", label: "Req", color: "#38bdf8" },
+                  { key: "errors", label: "Err", color: "#ef4444" },
+                ], { timeKey: "bucketTs", fillArea: true }) +
+              '</div>' +
+              infraTile +
+              '<div class="panel span-7">' +
+                '<div class="panel-head"><h3>Top Slow Routes</h3><button class="btn-subtle" data-jump-tab="requests">All Requests</button></div>' +
+                '<table><thead><tr><th>Method</th><th>Route</th><th>Hits</th><th>Avg</th><th>Max</th></tr></thead><tbody>' +
+                  ((m.topSlowRoutes || []).map((r) => {
+                    const barW = Math.max(8, Math.round((Number(r.maxDurationMs || 0) / maxSlow) * 100));
+                    return '<tr><td><span class="badge ' + methodBadgeClass(r.method) + '">' + esc(r.method) + '</span></td>' +
+                      '<td class="mono">' + esc(r.route) + '</td><td>' + r.count + '</td>' +
+                      '<td class="mono">' + r.avgDurationMs + ' ms</td>' +
+                      '<td class="mono">' + r.maxDurationMs + ' ms<div class="meter-track" style="margin-top:4px;height:3px"><div class="meter-fill ' + (r.maxDurationMs >= 500 ? 'm-warn' : 'm-ok') + '" style="width:' + barW + '%"></div></div></td></tr>';
+                  }).join("") || '<tr><td colspan="5" class="empty">No routes recorded yet.</td></tr>') +
+                '</tbody></table>' +
+              '</div>' +
+              '<div class="panel span-5">' +
+                '<div class="panel-head"><h3>Incident Feed &amp; Exceptions</h3><button class="btn-subtle" data-jump-tab="errors">Inspect Errors</button></div>' +
                 ((ov.recentErrors || []).length ? '<table><thead><tr><th>Error</th><th>Status</th><th>Count</th></tr></thead><tbody>' +
                   ov.recentErrors.map((e) =>
                     '<tr><td style="white-space:normal"><strong>' + esc(e.name) + '</strong>: ' + esc(e.message) + '</td>' +
                     '<td><span class="badge ' + (e.status === "resolved" ? "b-ok" : "b-warn") + '">' + esc(e.status) + '</span></td>' +
                     '<td class="mono">' + e.occurrenceCount + 'x</td></tr>'
-                  ).join("") + '</tbody></table>' : '<div class="empty">No recent errors in selected window.</div>') +
+                  ).join("") + '</tbody></table>' : '<div class="empty">Zero active exceptions in window.</div>') +
               '</div>' +
             '</div>';
         } else if (activeTab === "requests") {
@@ -1292,6 +1412,15 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
       renderInFlight = true;
       try {
         await render();
+        if (shouldAnimateTab) {
+          shouldAnimateTab = false;
+          const el = document.getElementById("content");
+          if (el) {
+            el.classList.remove("tab-enter");
+            void el.offsetWidth;
+            el.classList.add("tab-enter");
+          }
+        }
       } finally {
         renderInFlight = false;
         if (renderQueued) {
@@ -1303,6 +1432,7 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
 
     function switchTab(tabName) {
       activeTab = tabName;
+      shouldAnimateTab = true;
       document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabName));
       void safeRender();
     }
