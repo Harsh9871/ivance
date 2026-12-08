@@ -4,7 +4,7 @@ from .adapters.flask_adapter import PyivanceWSGIMiddleware
 from .config.loader import define_config
 from .sdk import PyivanceClient, default_client
 
-__version__ = "4.4.0"
+__version__ = "4.5.0"
 
 init = default_client.init
 create = PyivanceClient

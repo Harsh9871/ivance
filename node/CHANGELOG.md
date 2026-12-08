@@ -4,6 +4,12 @@ All notable changes to **NodeWatch** are documented in this file.
 
 The format follows [Semantic Versioning](https://semver.org/).
 
+## [4.5.0] - 2026-12-09
+
+### Added
+- **Month-Based Persistent Log Retention ([persistent-logs.ts](src/storage/persistent-logs.ts), [validator.ts](src/config/validator.ts), [retention.ts](src/storage/retention.ts))**: Added `storage.retentionMonths`, `storage.persistLogs` (default `true`), and `mo` duration strings (`"3mo"`, `"6mo"`, `"12mo"`). Application logs are persisted to monthly rolling NDJSON files (`app-YYYY-MM.ndjson`) under `storage.logsDir` and pruned automatically alongside database telemetry after `N` months.
+- **Full Dashboard & API Pagination ([ui.ts](src/dashboard/ui.ts), [router.ts](src/api/router.ts))**: Added Prev/Next and configurable page-size selectors (`25`/`50`/`100`/`200` per page) across Requests, Logs, Errors, and Databases Executed Query Logs (`queryLogsTotal` / `queryLogsLimit` / `queryLogsOffset`), plus **Last 30d**, **Last 90d**, **Last 1y**, and **All Time** (`from=0`) windows.
+
 ## [4.4.0] - 2026-12-08
 
 ### Changed
