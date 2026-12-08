@@ -2,6 +2,12 @@ node_modules/
 dist/
 coverage/
 .nodewatch/
+.pyivance/
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
 *.tgz
 .DS_Store
 *.log
