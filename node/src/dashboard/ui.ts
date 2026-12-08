@@ -670,6 +670,29 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
       font-size: 12px;
       padding: 8px 0;
     }
+    .pager {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 12px;
+      color: var(--dim);
+      flex-wrap: wrap;
+    }
+    .pager-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .pager-controls select {
+      width: auto;
+      padding: 4px 8px;
+      font-size: 11px;
+    }
 
     /* Sticky Bottom Glass Watermark Frame - Never Leaves Viewport */
     footer {
@@ -711,6 +734,10 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
           <option value="3600000" selected>Last 1h</option>
           <option value="86400000">Last 24h</option>
           <option value="604800000">Last 7d</option>
+          <option value="2592000000">Last 30d</option>
+          <option value="7776000000">Last 90d</option>
+          <option value="31536000000">Last 1y</option>
+          <option value="0">All Time</option>
         </select>
         <button id="liveBtn" class="live-on" title="Toggle live Server-Sent Events stream">● Live (SSE)</button>
         <button id="refreshBtn" title="Refresh (shortcut: R)">Refresh</button>
@@ -771,7 +798,32 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
     let lastSyncTs = 0;
     let sseEventCount = 0;
     let shouldAnimateTab = true;
+    const pager = {
+      requests: { page: 1, limit: 25 },
+      logs: { page: 1, limit: 25 },
+      errors: { page: 1, limit: 25 },
+      dbq: { page: 1, limit: 25 }
+    };
     const chartRegistry = {};
+
+    function renderPager(scope, total) {
+      const state = pager[scope];
+      const totalCount = Number(total || 0);
+      const totalPages = Math.max(1, Math.ceil(totalCount / state.limit));
+      if (state.page > totalPages) state.page = totalPages;
+      const start = totalCount === 0 ? 0 : ((state.page - 1) * state.limit + 1);
+      const end = Math.min(totalCount, state.page * state.limit);
+      const sizes = [25, 50, 100, 200].map(function (sz) {
+        return '<option value="' + sz + '"' + (state.limit === sz ? ' selected' : '') + '>' + sz + ' / page</option>';
+      }).join('');
+      return '<div class="pager">' +
+        '<span>Showing ' + start + '–' + end + ' of ' + totalCount + ' (Page ' + state.page + ' / ' + totalPages + ')</span>' +
+        '<div class="pager-controls">' +
+        '<select data-limit-scope="' + scope + '" aria-label="Rows per page">' + sizes + '</select>' +
+        '<button type="button" class="btn-secondary" data-page-scope="' + scope + '" data-page-val="' + Math.max(1, state.page - 1) + '"' + (state.page <= 1 ? ' disabled' : '') + '>Prev</button>' +
+        '<button type="button" class="btn-secondary" data-page-scope="' + scope + '" data-page-val="' + Math.min(totalPages, state.page + 1) + '"' + (state.page >= totalPages ? ' disabled' : '') + '>Next</button>' +
+        '</div></div>';
+    }
 
     function esc(s) {
       return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -981,8 +1033,9 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
       try {
         await loadProjects();
         const projectId = document.getElementById("projectSelect").value;
-        const windowMs = Number(document.getElementById("windowSelect").value || 3600000);
-        const from = Date.now() - windowMs;
+        const winRaw = document.getElementById("windowSelect").value;
+        const windowMs = winRaw === "0" ? 0 : Number(winRaw || 3600000);
+        const from = windowMs > 0 ? (Date.now() - windowMs) : 0;
         const q = "?projectId=" + encodeURIComponent(projectId) + "&from=" + from;
 
         if (activeTab === "overview") {
@@ -1088,7 +1141,9 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
               '</div>' +
             '</div>';
         } else if (activeTab === "requests") {
-          const rq = q + "&limit=100" +
+          const rState = pager.requests;
+          const rOffset = (rState.page - 1) * rState.limit;
+          const rq = q + "&limit=" + rState.limit + "&offset=" + rOffset +
             (reqMethod ? "&method=" + encodeURIComponent(reqMethod) : "") +
             (reqMinStatus ? "&minStatus=" + encodeURIComponent(reqMinStatus) : "") +
             (reqPathSearch ? "&path=" + encodeURIComponent(reqPathSearch) : "") +
@@ -1117,24 +1172,27 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
               const traceCell = r.traceId ? '<button class="btn-link" data-trace-jump="' + esc(r.traceId) + '">' + esc(String(r.traceId).slice(0, 10)) + '</button>' : '<span class="mono" style="color:var(--dim)">-</span>';
               return '<tr><td class="mono">' + fmtTime(r.timestamp) + '</td><td><span class="badge ' + methodBadgeClass(r.method) + '">' + esc(r.method) + '</span></td><td class="mono">' + esc(r.route || r.path) + '</td><td><span class="badge ' + cls + '">' + r.statusCode + '</span></td><td class="mono">' + r.durationMs + ' ms' + slowBadge + '</td><td>' + traceCell + '</td></tr>';
             }).join("") || '<tr><td colspan="6" class="empty">No matching requests.</td></tr>') +
-            '</tbody></table></div>';
+            '</tbody></table>' + renderPager("requests", data.total ?? 0) + '</div>';
           const applyReq = () => {
             reqPathSearch = document.getElementById("reqPathBox").value.trim();
             reqMethod = document.getElementById("reqMethodSel").value;
             reqMinStatus = document.getElementById("reqStatusSel").value;
+            pager.requests.page = 1;
             void safeRender();
           };
           document.getElementById("reqMethodSel").onchange = applyReq;
           document.getElementById("reqStatusSel").onchange = applyReq;
           document.getElementById("reqApplyBtn").onclick = applyReq;
           document.getElementById("reqPathBox").onkeydown = (e) => { if (e.key === "Enter") applyReq(); };
-          document.getElementById("reqSlowBtn").onclick = () => { reqSlowOnly = !reqSlowOnly; void safeRender(); };
+          document.getElementById("reqSlowBtn").onclick = () => { reqSlowOnly = !reqSlowOnly; pager.requests.page = 1; void safeRender(); };
           const clearBtn = document.getElementById("reqClearBtn");
           if (clearBtn) clearBtn.onclick = () => {
-            reqMethod = ""; reqMinStatus = ""; reqPathSearch = ""; reqSlowOnly = false; void safeRender();
+            reqMethod = ""; reqMinStatus = ""; reqPathSearch = ""; reqSlowOnly = false; pager.requests.page = 1; void safeRender();
           };
         } else if (activeTab === "logs") {
-          const lq = q + "&limit=100" +
+          const lState = pager.logs;
+          const lOffset = (lState.page - 1) * lState.limit;
+          const lq = q + "&limit=" + lState.limit + "&offset=" + lOffset +
             (logLevel ? "&level=" + encodeURIComponent(logLevel) : "") +
             (logSearch ? "&search=" + encodeURIComponent(logSearch) : "") +
             (logTraceId ? "&traceId=" + encodeURIComponent(logTraceId) : "");
@@ -1156,10 +1214,11 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
               const metaStr = l.meta && Object.keys(l.meta).length ? '<div class="mono" style="color:var(--muted);font-size:11px;margin-top:3px">' + esc(JSON.stringify(l.meta)) + '</div>' : '';
               return '<tr><td class="mono">' + fmtTime(l.timestamp) + '</td><td><span class="badge ' + cls + '">' + esc(l.level) + '</span></td><td style="white-space:normal">' + esc(l.message) + metaStr + '</td><td class="mono">' + (l.traceId ? '<button class="btn-link" data-trace-jump="' + esc(l.traceId) + '">' + esc(String(l.traceId).slice(0, 12)) + '</button>' : '-') + '</td></tr>';
             }).join("") || '<tr><td colspan="4" class="empty">No logs recorded yet.</td></tr>') +
-            '</tbody></table></div>';
+            '</tbody></table>' + renderPager("logs", data.total ?? 0) + '</div>';
           const applyLogs = () => {
             logSearch = document.getElementById("logSearchBox").value.trim();
             logLevel = document.getElementById("logLevelSel").value;
+            pager.logs.page = 1;
             void safeRender();
           };
           document.getElementById("logSearchBtn").onclick = applyLogs;
@@ -1167,16 +1226,18 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
           document.getElementById("logSearchBox").onkeydown = (e) => { if (e.key === "Enter") applyLogs(); };
           const clearBtn = document.getElementById("logClearBtn");
           if (clearBtn) clearBtn.onclick = () => {
-            logSearch = ""; logLevel = ""; logTraceId = ""; void safeRender();
+            logSearch = ""; logLevel = ""; logTraceId = ""; pager.logs.page = 1; void safeRender();
           };
         } else if (activeTab === "errors") {
-          const eq = q + "&limit=50" +
+          const eState = pager.errors;
+          const eOffset = (eState.page - 1) * eState.limit;
+          const eq = q + "&limit=" + eState.limit + "&offset=" + eOffset +
             (errStatusFilter ? "&status=" + encodeURIComponent(errStatusFilter) : "") +
             (errSearch ? "&search=" + encodeURIComponent(errSearch) : "");
           const data = await apiGet("/errors" + eq);
           const items = data.items || [];
           const openCount = items.filter((i) => i.status === "open").length;
-          if (!errStatusFilter && !errSearch) updateTabBadge("errTabCount", openCount);
+          if (!errStatusFilter && !errSearch) updateTabBadge("errTabCount", data.total ?? openCount);
           content.innerHTML =
             '<div class="toolbar">' +
               '<input id="errSearchBox" placeholder="Search exception or message..." value="' + esc(errSearch) + '" style="flex:1;min-width:200px" />' +
@@ -1203,21 +1264,26 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
                 (e.latestStackTrace ? '<details class="stack-box"' + (idx === 0 ? " open" : "") + '><summary>Stack trace (first seen ' + esc(fmtTime(e.firstSeenAt)) + ')</summary><pre>' + esc(e.latestStackTrace) + '</pre></details>' : '') +
               '</div>'
             ).join("") || '<div class="empty">No matching error groups captured.</div>') +
+            renderPager("errors", data.total ?? 0) +
             '</div>';
           const applyErr = () => {
             errSearch = document.getElementById("errSearchBox").value.trim();
             errStatusFilter = document.getElementById("errStatusSel").value;
+            pager.errors.page = 1;
             void safeRender();
           };
           document.getElementById("errApplyBtn").onclick = applyErr;
           document.getElementById("errStatusSel").onchange = applyErr;
           document.getElementById("errSearchBox").onkeydown = (e) => { if (e.key === "Enter") applyErr(); };
           const clearBtn = document.getElementById("errClearBtn");
-          if (clearBtn) clearBtn.onclick = () => { errStatusFilter = ""; errSearch = ""; void safeRender(); };
+          if (clearBtn) clearBtn.onclick = () => { errStatusFilter = ""; errSearch = ""; pager.errors.page = 1; void safeRender(); };
         } else if (activeTab === "databases") {
-          const data = await apiGet("/databases" + q);
+          const dState = pager.dbq;
+          const dOffset = (dState.page - 1) * dState.limit;
+          const data = await apiGet("/databases" + q + "&limit=" + dState.limit + "&offset=" + dOffset);
           const latestDbs = latestDbSnapshots(data.metrics || []);
           const dbHistory = [...(data.metrics || [])].reverse();
+          const qlTotal = data.queryLogsTotal ?? (data.queryLogs || []).length;
           content.innerHTML = '<div class="panel"><h3>Database Connections (' + latestDbs.length + ')</h3><table><thead><tr><th>Connection</th><th>Type</th><th>Status</th><th>Latency</th><th>Pool</th><th>Size</th><th>Locks</th><th>Last Poll</th></tr></thead><tbody>' +
             (latestDbs.map((d) => {
               const cls = d.status === "up" ? "b-ok" : "b-err";
@@ -1232,7 +1298,7 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
               renderInteractiveChart("chart-db", dbHistory, [{ key: "latencyMs", label: "Latency", color: "#38bdf8" }], { suffix: "ms", timeKey: "timestamp", fillArea: true }) +
             '</div>' +
             '<div class="panel">' +
-              '<div class="panel-head"><h3>Executed Query Log (' + (data.queryLogs || []).length + ')</h3><button class="btn-subtle" data-jump-tab="logs">Open Full Logs</button></div>' +
+              '<div class="panel-head"><h3>Executed Query Log (' + qlTotal + ')</h3><button class="btn-subtle" data-jump-tab="logs">Open Full Logs</button></div>' +
               '<table><thead><tr><th>Time</th><th>Connection</th><th>Status</th><th>Duration</th><th>Trace</th><th>Query</th></tr></thead><tbody>' +
               ((data.queryLogs || []).map((ql) => {
                 const stCls = !ql.ok ? "b-err" : ql.slow ? "b-warn" : "b-ok";
@@ -1240,7 +1306,7 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
                 const trCell = ql.traceId ? '<button class="btn-link" data-trace-jump="' + esc(ql.traceId) + '">' + esc(String(ql.traceId).slice(0, 10)) + '</button>' : '<span class="mono" style="color:var(--dim)">-</span>';
                 return '<tr><td class="mono">' + fmtTime(ql.timestamp) + '</td><td class="mono">' + esc(ql.connectionName) + '</td><td><span class="badge ' + stCls + '">' + stText + '</span></td><td class="mono">' + ql.durationMs + ' ms</td><td>' + trCell + '</td><td class="mono" style="white-space:normal">' + esc(ql.fingerprint) + (ql.error ? '<div style="color:#f87171;font-size:11px;margin-top:2px">' + esc(ql.error) + '</div>' : '') + '</td></tr>';
               }).join("") || '<tr><td colspan="6" class="empty">No executed queries captured yet. Wrap your client with NodeWatch.instrumentDatabase(connName, client) or call NodeWatch.trackQuery(...).</td></tr>') +
-              '</tbody></table></div>' +
+              '</tbody></table>' + renderPager("dbq", qlTotal) + '</div>' +
             '<div class="panel"><h3>Recent Slow Queries</h3><table><thead><tr><th>Time</th><th>Connection</th><th>Duration</th><th>Fingerprint</th></tr></thead><tbody>' +
             ((data.slowQueries || []).map((qItem) =>
               '<tr><td class="mono">' + fmtTime(qItem.timestamp) + '</td><td class="mono">' + esc(qItem.connectionName) + '</td><td class="mono"><span class="badge b-warn">' + qItem.durationMs + ' ms</span></td><td class="mono" style="white-space:normal">' + esc(qItem.fingerprint) + '</td></tr>'
@@ -1499,6 +1565,15 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
     const contentEl = document.getElementById("content");
 
     contentEl.addEventListener("click", (e) => {
+      const pageBtn = e.target.closest("button[data-page-scope]");
+      if (pageBtn) {
+        const sc = pageBtn.dataset.pageScope;
+        if (sc && pager[sc]) {
+          pager[sc].page = Math.max(1, Number(pageBtn.dataset.pageVal || 1));
+          void safeRender();
+        }
+        return;
+      }
       const errBtn = e.target.closest("button[data-err-id]");
       if (errBtn) {
         void setErrorStatus(errBtn.dataset.errId, errBtn.dataset.errStatus);
@@ -1512,6 +1587,7 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
       const traceBtn = e.target.closest("button[data-trace-jump]");
       if (traceBtn) {
         logTraceId = traceBtn.dataset.traceJump || "";
+        pager.logs.page = 1;
         switchTab("logs");
         return;
       }
@@ -1521,6 +1597,18 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
         const prev = copyBtn.textContent;
         copyBtn.textContent = "Copied";
         setTimeout(() => { copyBtn.textContent = prev; }, 1200);
+      }
+    });
+
+    contentEl.addEventListener("change", (e) => {
+      const limitSel = e.target.closest("select[data-limit-scope]");
+      if (limitSel) {
+        const sc = limitSel.dataset.limitScope;
+        if (sc && pager[sc]) {
+          pager[sc].limit = Math.max(1, Number(limitSel.value || 25));
+          pager[sc].page = 1;
+          void safeRender();
+        }
       }
     });
 
@@ -1574,8 +1662,14 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
     });
 
     document.getElementById("refreshBtn").addEventListener("click", () => void safeRender());
-    document.getElementById("projectSelect").addEventListener("change", () => void safeRender());
-    document.getElementById("windowSelect").addEventListener("change", () => void safeRender());
+    document.getElementById("projectSelect").addEventListener("change", () => {
+      Object.keys(pager).forEach((k) => { pager[k].page = 1; });
+      void safeRender();
+    });
+    document.getElementById("windowSelect").addEventListener("change", () => {
+      Object.keys(pager).forEach((k) => { pager[k].page = 1; });
+      void safeRender();
+    });
     document.getElementById("saveKeyBtn").addEventListener("click", () => {
       apiKey = document.getElementById("apiKeyInput").value.trim();
       sessionStorage.setItem("nw_api_key", apiKey);

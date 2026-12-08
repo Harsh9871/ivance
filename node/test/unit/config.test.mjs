@@ -145,6 +145,21 @@ test("throws clear NodeWatchConfigError on invalid config values", async () => {
     );
 
     assert.equal(parseDurationMs("24h"), 24 * 60 * 60 * 1000);
+    assert.equal(parseDurationMs("3mo"), 3 * 30 * 24 * 60 * 60 * 1000);
+
+    const monthCfg = await loadAndResolveConfig(
+      {
+        cwd: dir,
+        app: { name: "month-app" },
+        storage: { retentionMonths: 6, persistLogs: true },
+      },
+      {}
+    );
+    assert.equal(monthCfg.storage.retention, "6mo");
+    assert.equal(monthCfg.storage.retentionMonths, 6);
+    assert.equal(monthCfg.storage.retentionMs, 6 * 30 * 24 * 60 * 60 * 1000);
+    assert.equal(monthCfg.storage.persistLogs, true);
+    assert.equal(monthCfg.storage.logsDir, path.join(dir, ".nodewatch", "logs"));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

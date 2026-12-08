@@ -913,6 +913,31 @@ class SqliteStorageAdapter:
             for r in rows
         ]
 
+    def prune_before(self, cutoff_ms: int) -> int:
+        deleted = 0
+        tables = (
+            ("nw_request_logs", "timestamp"),
+            ("nw_app_logs", "timestamp"),
+            ("nw_error_events", "timestamp"),
+            ("nw_db_metrics", "timestamp"),
+            ("nw_db_slow_queries", "timestamp"),
+            ("nw_health_snapshots", "timestamp"),
+            ("nw_system_metrics", "timestamp"),
+            ("nw_job_events", "timestamp"),
+            ("nw_analytics_events", "timestamp"),
+            ("nw_custom_metrics", "timestamp"),
+            ("nw_security_events", "timestamp"),
+        )
+        with self._lock:
+            conn = self._require_conn()
+            with conn:
+                for tbl, col in tables:
+                    cur = conn.execute(f"DELETE FROM {tbl} WHERE {col} < ?", (cutoff_ms,))
+                    deleted += max(0, cur.rowcount)
+                cur = conn.execute("DELETE FROM nw_error_groups WHERE last_seen_at < ? AND status = 'resolved'", (cutoff_ms,))
+                deleted += max(0, cur.rowcount)
+        return deleted
+
     def close(self) -> None:
         with self._lock:
             if self._conn is not None:

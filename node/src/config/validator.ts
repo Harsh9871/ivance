@@ -15,7 +15,7 @@ const VALID_DASHBOARD_MODES: readonly DashboardMode[] = ["builtin", "api", "disa
 const VALID_DB_TYPES: readonly DatabaseType[] = ["postgres", "mysql", "mongodb"];
 const VALID_STORAGE_TYPES: readonly StorageType[] = ["sqlite", "postgres", "mysql", "mongodb"];
 
-const DURATION_RE = /^(\d+)(ms|s|m|h|d|w)$/i;
+const DURATION_RE = /^(\d+)(ms|s|m|h|d|w|mo)$/i;
 
 const UNIT_MS: Record<string, number> = {
   ms: 1,
@@ -24,6 +24,7 @@ const UNIT_MS: Record<string, number> = {
   h: 60 * 60 * 1000,
   d: 24 * 60 * 60 * 1000,
   w: 7 * 24 * 60 * 60 * 1000,
+  mo: 30 * 24 * 60 * 60 * 1000,
 };
 
 export function parseDurationMs(input: string, fieldPath = "storage.retention"): number {
@@ -31,7 +32,7 @@ export function parseDurationMs(input: string, fieldPath = "storage.retention"):
   const match = DURATION_RE.exec(trimmed);
   if (!match || !match[1] || !match[2]) {
     throw new NodeWatchConfigError(
-      `expected duration like "7d", "24h", "30m", or "60s", received "${input}"`,
+      `expected duration like "7d", "24h", "30m", "3mo", or "60s", received "${input}"`,
       fieldPath
     );
   }
@@ -191,8 +192,16 @@ export function validateAndResolveConfig(
     : path.resolve(cwd, rawStoragePath);
   const logsDir = path.join(path.dirname(resolvedStoragePath), "logs");
 
-  const retention = raw.storage?.retention ?? "7d";
-  const retentionMs = parseDurationMs(retention, "storage.retention");
+  const retentionMonths = raw.storage?.retentionMonths;
+  assertPositiveNumber(retentionMonths, "storage.retentionMonths");
+  assertBoolean(raw.storage?.persistLogs, "storage.persistLogs");
+
+  const retention = raw.storage?.retention ?? (retentionMonths !== undefined ? `${retentionMonths}mo` : "7d");
+  const retentionMs =
+    raw.storage?.retention === undefined && retentionMonths !== undefined
+      ? retentionMonths * 30 * 24 * 60 * 60 * 1000
+      : parseDurationMs(retention, "storage.retention");
+  const persistLogs = raw.storage?.persistLogs ?? true;
 
   assertBoolean(raw.storage?.autoMigrate, "storage.autoMigrate");
   const tablePrefix = raw.storage?.tablePrefix ?? "nw_";
@@ -284,7 +293,9 @@ export function validateAndResolveConfig(
       tablePrefix,
       autoMigrate: raw.storage?.autoMigrate ?? true,
       retention,
+      retentionMonths,
       retentionMs,
+      persistLogs,
     },
     performance: {
       maxQueueSize: raw.performance?.maxQueueSize ?? 5000,

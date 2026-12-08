@@ -1,12 +1,17 @@
+import datetime
+import json
 import os
+import re
+import shutil
 import sqlite3
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
 from pyivance import PyivanceClient
 from pyivance.adapters.postgres_monitor import PostgresMonitorAdapter
-from pyivance.config.loader import load_and_resolve_config, sanitize_config_for_display
+from pyivance.config.loader import load_and_resolve_config, parse_duration_ms, sanitize_config_for_display
 from pyivance.dashboard.renderer import render_dashboard_html
 
 
@@ -88,6 +93,87 @@ class TestCoreAndStorage(unittest.TestCase):
                 self.assertEqual(errs["total"], 1)
                 gid = errs["items"][0]["id"]
                 self.assertTrue(eng.storage.update_error_status(gid, "resolved"))
+            finally:
+                client.shutdown()
+
+    def test_month_retention_persistent_logs_pagination_and_ui_script(self) -> None:
+        self.assertEqual(parse_duration_ms("3mo"), 3 * 30 * 86400 * 1000)
+
+        html = render_dashboard_html("/_pyivance", "shop-api")
+        self.assertIn("Last 30d", html)
+        self.assertIn("All Time", html)
+        self.assertIn("renderPager", html)
+        m = re.search(r"<script>([\s\S]*?)</script>", html)
+        self.assertIsNotNone(m)
+        if shutil.which("node"):
+            subprocess.run(["node", "-e", "new Function(process.argv[1])", m.group(1)], check=True)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "config.pyivance.py").write_text(
+                'CONFIG = {\n'
+                '  "app": {"name": "month-retain", "environment": "production"},\n'
+                '  "storage": {"retention_months": 6, "persist_logs": True},\n'
+                '}\n',
+                encoding="utf-8",
+            )
+            client = PyivanceClient().init({"cwd": tmp})
+            try:
+                eng = client.get_engine()
+                assert eng is not None
+                self.assertEqual(eng.config["storage"]["retention_months"], 6)
+                self.assertEqual(eng.config["storage"]["retention"], "6mo")
+                self.assertEqual(eng.config["storage"]["retention_ms"], 6 * 30 * 86400 * 1000)
+
+                for idx in range(5):
+                    client.info(f"persistent message #{idx}")
+                    client.track_query("bjv_test", f"SELECT {idx} FROM orders", 15.0 + idx)
+                client.flush()
+
+                now_dt = datetime.datetime.now(datetime.timezone.utc)
+                cur_file = Path(eng.config["storage"]["logs_dir"]) / f"app-{now_dt.year:04d}-{now_dt.month:02d}.ndjson"
+                self.assertTrue(cur_file.exists())
+                self.assertIn("persistent message #4", cur_file.read_text(encoding="utf-8"))
+
+                expired_file = Path(eng.config["storage"]["logs_dir"]) / "app-2020-01.ndjson"
+                expired_file.write_text('{"level":"info","message":"expired"}\n', encoding="utf-8")
+                cleanup = eng.run_retention_cleanup()
+                self.assertEqual(cleanup["deletedLogFiles"], 1)
+                self.assertFalse(expired_file.exists())
+                self.assertTrue(cur_file.exists())
+
+                assert client._router is not None
+                s_all, _h, raw_all_logs = client._router.handle("GET", "/_pyivance/api/logs?limit=20&offset=0", {})
+                self.assertEqual(s_all, 200)
+                all_logs = json.loads(raw_all_logs.decode("utf-8"))
+
+                status, _hdrs, raw_logs = client._router.handle("GET", "/_pyivance/api/logs?limit=2&offset=2", {})
+                self.assertEqual(status, 200)
+                logs_payload = json.loads(raw_logs.decode("utf-8"))
+                self.assertEqual(logs_payload["total"], all_logs["total"])
+                self.assertGreaterEqual(logs_payload["total"], 5)
+                self.assertEqual(logs_payload["limit"], 2)
+                self.assertEqual(logs_payload["offset"], 2)
+                self.assertEqual(len(logs_payload["items"]), 2)
+                self.assertEqual(
+                    [x["id"] for x in logs_payload["items"]],
+                    [x["id"] for x in all_logs["items"][2:4]],
+                )
+
+                s_db_all, _h2, raw_db_all = client._router.handle("GET", "/_pyivance/api/databases?limit=20&offset=0", {})
+                self.assertEqual(s_db_all, 200)
+                all_dbs = json.loads(raw_db_all.decode("utf-8"))
+
+                status, _hdrs, raw_dbs = client._router.handle("GET", "/_pyivance/api/databases?limit=2&offset=1", {})
+                self.assertEqual(status, 200)
+                db_payload = json.loads(raw_dbs.decode("utf-8"))
+                self.assertEqual(db_payload["queryLogsTotal"], 5)
+                self.assertEqual(db_payload["queryLogsLimit"], 2)
+                self.assertEqual(db_payload["queryLogsOffset"], 1)
+                self.assertEqual(len(db_payload["queryLogs"]), 2)
+                self.assertEqual(
+                    [x["id"] for x in db_payload["queryLogs"]],
+                    [x["id"] for x in all_dbs["queryLogs"][1:3]],
+                )
             finally:
                 client.shutdown()
 

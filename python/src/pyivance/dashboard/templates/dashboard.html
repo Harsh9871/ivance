@@ -495,6 +495,20 @@
     }
 
     .empty { color: var(--dim); font-size: 12px; padding: 8px 0; }
+    .pager {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 12px;
+      color: var(--dim);
+      flex-wrap: wrap;
+    }
+    .pager-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .pager-controls select { width: auto; padding: 4px 8px; font-size: 11px; }
 
     /* Sticky Bottom Glass Watermark Frame - Never Leaves Viewport */
     footer {
@@ -536,6 +550,10 @@
           <option value="3600000" selected>Last 1h</option>
           <option value="86400000">Last 24h</option>
           <option value="604800000">Last 7d</option>
+          <option value="2592000000">Last 30d</option>
+          <option value="7776000000">Last 90d</option>
+          <option value="31536000000">Last 1y</option>
+          <option value="0">All Time</option>
         </select>
         <button id="liveBtn" class="live-on" title="Toggle live Server-Sent Events stream">● Live (SSE)</button>
         <button id="refreshBtn" title="Refresh (shortcut: R)">Refresh</button>
@@ -595,7 +613,32 @@
     let lastProjectsSig = "";
     let sseEventCount = 0;
     let shouldAnimateTab = true;
+    const pager = {
+      requests: { page: 1, limit: 25 },
+      logs: { page: 1, limit: 25 },
+      errors: { page: 1, limit: 25 },
+      dbq: { page: 1, limit: 25 },
+    };
     const chartRegistry = {};
+
+    function renderPager(scope, total) {
+      const state = pager[scope];
+      const totalCount = Number(total || 0);
+      const totalPages = Math.max(1, Math.ceil(totalCount / state.limit));
+      if (state.page > totalPages) state.page = totalPages;
+      const start = totalCount === 0 ? 0 : ((state.page - 1) * state.limit + 1);
+      const end = Math.min(totalCount, state.page * state.limit);
+      const sizes = [25, 50, 100, 200].map(function (sz) {
+        return '<option value="' + sz + '"' + (state.limit === sz ? ' selected' : '') + '>' + sz + ' / page</option>';
+      }).join('');
+      return '<div class="pager">' +
+        '<span>Showing ' + start + ' - ' + end + ' of ' + totalCount + ' (Page ' + state.page + ' / ' + totalPages + ')</span>' +
+        '<div class="pager-controls">' +
+        '<select data-limit-scope="' + scope + '" aria-label="Rows per page">' + sizes + '</select>' +
+        '<button type="button" class="btn-secondary" data-page-scope="' + scope + '" data-page-val="' + Math.max(1, state.page - 1) + '"' + (state.page <= 1 ? ' disabled' : '') + '>Prev</button>' +
+        '<button type="button" class="btn-secondary" data-page-scope="' + scope + '" data-page-val="' + Math.min(totalPages, state.page + 1) + '"' + (state.page >= totalPages ? ' disabled' : '') + '>Next</button>' +
+        '</div></div>';
+    }
 
     function esc(s) {
       return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -761,8 +804,9 @@
       try {
         await loadProjects();
         const projectId = document.getElementById("projectSelect").value;
-        const windowMs = Number(document.getElementById("windowSelect").value || 3600000);
-        const from = Date.now() - windowMs;
+        const winRaw = document.getElementById("windowSelect").value;
+        const windowMs = winRaw === "0" ? 0 : Number(winRaw || 3600000);
+        const from = windowMs > 0 ? (Date.now() - windowMs) : 0;
         const q = "?projectId=" + encodeURIComponent(projectId) + "&from=" + from;
 
         if (activeTab === "overview") {
@@ -825,7 +869,9 @@
                 '</tbody></table>' : '<div class="empty">Zero active exceptions in window.</div>') +
               '</div></div>';
         } else if (activeTab === "requests") {
-          const rq = q + "&limit=100" + (reqMethod ? "&method=" + encodeURIComponent(reqMethod) : "") + (reqMinStatus ? "&minStatus=" + encodeURIComponent(reqMinStatus) : "") + (reqPathSearch ? "&path=" + encodeURIComponent(reqPathSearch) : "") + (reqSlowOnly ? "&slowOnly=true" : "");
+          const rState = pager.requests;
+          const rOffset = (rState.page - 1) * rState.limit;
+          const rq = q + "&limit=" + rState.limit + "&offset=" + rOffset + (reqMethod ? "&method=" + encodeURIComponent(reqMethod) : "") + (reqMinStatus ? "&minStatus=" + encodeURIComponent(reqMinStatus) : "") + (reqPathSearch ? "&path=" + encodeURIComponent(reqPathSearch) : "") + (reqSlowOnly ? "&slowOnly=true" : "");
           const data = await apiGet("/requests" + rq);
           content.innerHTML =
             '<div class="toolbar"><input id="reqPathBox" placeholder="Filter by path..." value="' + esc(reqPathSearch) + '" style="flex:1;min-width:190px" /><select id="reqMethodSel"><option value="">All Methods</option>' + ['GET','POST','PUT','PATCH','DELETE'].map((m) => '<option value="' + m + '"' + (reqMethod === m ? ' selected' : '') + '>' + m + '</option>').join('') + '</select><select id="reqStatusSel"><option value="">All Status</option><option value="400"' + (reqMinStatus === "400" ? ' selected' : '') + '>4xx / 5xx</option><option value="500"' + (reqMinStatus === "500" ? ' selected' : '') + '>5xx Only</option></select><button id="reqSlowBtn" class="' + (reqSlowOnly ? 'live-on' : '') + '">' + (reqSlowOnly ? 'Slow Only: ON' : 'Slow Only: OFF') + '</button><button id="reqApplyBtn">Apply</button></div>' +
@@ -833,15 +879,17 @@
             ((data.items || []).map((r) => {
               const cls = r.statusCode >= 500 ? "b-err" : r.statusCode >= 400 ? "b-warn" : "b-ok";
               return '<tr><td class="mono">' + fmtTime(r.timestamp) + '</td><td><span class="badge ' + methodBadgeClass(r.method) + '">' + esc(r.method) + '</span></td><td class="mono">' + esc(r.route || r.path) + '</td><td><span class="badge ' + cls + '">' + r.statusCode + '</span></td><td class="mono">' + r.durationMs + ' ms' + (r.isSlow ? ' <span class="badge b-warn">SLOW</span>' : '') + '</td><td>' + (r.traceId ? '<button class="btn-link" data-trace-jump="' + esc(r.traceId) + '">' + esc(String(r.traceId).slice(0, 10)) + '</button>' : '-') + '</td></tr>';
-            }).join("") || '<tr><td colspan="6" class="empty">No matching requests.</td></tr>') + '</tbody></table></div>';
-          const applyReq = () => { reqPathSearch = document.getElementById("reqPathBox").value.trim(); reqMethod = document.getElementById("reqMethodSel").value; reqMinStatus = document.getElementById("reqStatusSel").value; void safeRender(); };
+            }).join("") || '<tr><td colspan="6" class="empty">No matching requests.</td></tr>') + '</tbody></table>' + renderPager("requests", data.total ?? 0) + '</div>';
+          const applyReq = () => { reqPathSearch = document.getElementById("reqPathBox").value.trim(); reqMethod = document.getElementById("reqMethodSel").value; reqMinStatus = document.getElementById("reqStatusSel").value; pager.requests.page = 1; void safeRender(); };
           document.getElementById("reqMethodSel").onchange = applyReq;
           document.getElementById("reqStatusSel").onchange = applyReq;
           document.getElementById("reqApplyBtn").onclick = applyReq;
           document.getElementById("reqPathBox").onkeydown = (e) => { if (e.key === "Enter") applyReq(); };
-          document.getElementById("reqSlowBtn").onclick = () => { reqSlowOnly = !reqSlowOnly; void safeRender(); };
+          document.getElementById("reqSlowBtn").onclick = () => { reqSlowOnly = !reqSlowOnly; pager.requests.page = 1; void safeRender(); };
         } else if (activeTab === "logs") {
-          const lq = q + "&limit=100" + (logLevel ? "&level=" + encodeURIComponent(logLevel) : "") + (logSearch ? "&search=" + encodeURIComponent(logSearch) : "") + (logTraceId ? "&traceId=" + encodeURIComponent(logTraceId) : "");
+          const lState = pager.logs;
+          const lOffset = (lState.page - 1) * lState.limit;
+          const lq = q + "&limit=" + lState.limit + "&offset=" + lOffset + (logLevel ? "&level=" + encodeURIComponent(logLevel) : "") + (logSearch ? "&search=" + encodeURIComponent(logSearch) : "") + (logTraceId ? "&traceId=" + encodeURIComponent(logTraceId) : "");
           const data = await apiGet("/logs" + lq);
           content.innerHTML =
             '<div class="toolbar"><input id="logSearchBox" placeholder="Search log messages (Enter to filter)..." value="' + esc(logSearch) + '" style="flex:1;min-width:200px" /><select id="logLevelSel"><option value="">All Levels</option>' + ['debug','info','warn','error','fatal'].map((lvl) => '<option value="' + lvl + '"' + (logLevel === lvl ? ' selected' : '') + '>' + lvl + '</option>').join('') + '</select><button id="logSearchBtn">Apply Filter</button>' + (logTraceId ? '<span class="badge b-info">trace: ' + esc(logTraceId) + '</span>' : '') + ((logLevel || logSearch || logTraceId) ? '<button id="logClearBtn" class="btn-subtle">Clear</button>' : '') + '</div>' +
@@ -849,15 +897,17 @@
             ((data.items || []).map((l) => {
               const cls = l.level === "error" || l.level === "fatal" ? "b-err" : l.level === "warn" ? "b-warn" : "b-info";
               return '<tr><td class="mono">' + fmtTime(l.timestamp) + '</td><td><span class="badge ' + cls + '">' + esc(l.level) + '</span></td><td style="white-space:normal">' + esc(l.message) + '</td><td>' + (l.traceId ? '<button class="btn-link" data-trace-jump="' + esc(l.traceId) + '">' + esc(String(l.traceId).slice(0, 12)) + '</button>' : '-') + '</td></tr>';
-            }).join("") || '<tr><td colspan="4" class="empty">No logs recorded yet.</td></tr>') + '</tbody></table></div>';
-          const applyLogs = () => { logSearch = document.getElementById("logSearchBox").value.trim(); logLevel = document.getElementById("logLevelSel").value; void safeRender(); };
+            }).join("") || '<tr><td colspan="4" class="empty">No logs recorded yet.</td></tr>') + '</tbody></table>' + renderPager("logs", data.total ?? 0) + '</div>';
+          const applyLogs = () => { logSearch = document.getElementById("logSearchBox").value.trim(); logLevel = document.getElementById("logLevelSel").value; pager.logs.page = 1; void safeRender(); };
           document.getElementById("logSearchBtn").onclick = applyLogs;
           document.getElementById("logLevelSel").onchange = applyLogs;
           document.getElementById("logSearchBox").onkeydown = (e) => { if (e.key === "Enter") applyLogs(); };
           const lc = document.getElementById("logClearBtn");
-          if (lc) lc.onclick = () => { logSearch = ""; logLevel = ""; logTraceId = ""; void safeRender(); };
+          if (lc) lc.onclick = () => { logSearch = ""; logLevel = ""; logTraceId = ""; pager.logs.page = 1; void safeRender(); };
         } else if (activeTab === "errors") {
-          const eq = q + "&limit=50" + (errStatusFilter ? "&status=" + encodeURIComponent(errStatusFilter) : "") + (errSearch ? "&search=" + encodeURIComponent(errSearch) : "");
+          const eState = pager.errors;
+          const eOffset = (eState.page - 1) * eState.limit;
+          const eq = q + "&limit=" + eState.limit + "&offset=" + eOffset + (errStatusFilter ? "&status=" + encodeURIComponent(errStatusFilter) : "") + (errSearch ? "&search=" + encodeURIComponent(errSearch) : "");
           const data = await apiGet("/errors" + eq);
           const items = data.items || [];
           content.innerHTML =
@@ -866,21 +916,24 @@
             (items.map((e, idx) =>
               '<div class="err-card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><div><strong>' + esc(e.name) + ': ' + esc(e.message) + '</strong> <span class="badge ' + (e.status === "resolved" ? "b-ok" : "b-warn") + '">' + esc(e.status) + '</span></div><div style="display:flex;gap:6px"><span class="badge b-err">' + e.occurrenceCount + 'x · ' + fmtTime(e.lastSeenAt) + '</span><button class="btn-subtle" data-err-id="' + esc(e.id) + '" data-err-status="resolved"' + (e.status === "resolved" ? " disabled" : "") + '>Resolve</button><button class="btn-subtle" data-err-id="' + esc(e.id) + '" data-err-status="ignored"' + (e.status === "ignored" ? " disabled" : "") + '>Ignore</button><button class="btn-subtle" data-err-id="' + esc(e.id) + '" data-err-status="open"' + (e.status === "open" ? " disabled" : "") + '>Reopen</button></div></div>' +
               (e.latestStackTrace ? '<details class="stack-box"' + (idx === 0 ? " open" : "") + '><summary>Stack trace</summary><pre>' + esc(e.latestStackTrace) + '</pre></details>' : '') + '</div>'
-            ).join("") || '<div class="empty">No matching error groups captured.</div>') + '</div>';
-          const applyErr = () => { errSearch = document.getElementById("errSearchBox").value.trim(); errStatusFilter = document.getElementById("errStatusSel").value; void safeRender(); };
+            ).join("") || '<div class="empty">No matching error groups captured.</div>') + renderPager("errors", data.total ?? 0) + '</div>';
+          const applyErr = () => { errSearch = document.getElementById("errSearchBox").value.trim(); errStatusFilter = document.getElementById("errStatusSel").value; pager.errors.page = 1; void safeRender(); };
           document.getElementById("errApplyBtn").onclick = applyErr;
           document.getElementById("errStatusSel").onchange = applyErr;
           document.getElementById("errSearchBox").onkeydown = (e) => { if (e.key === "Enter") applyErr(); };
         } else if (activeTab === "databases") {
-          const data = await apiGet("/databases" + q);
+          const dState = pager.dbq;
+          const dOffset = (dState.page - 1) * dState.limit;
+          const data = await apiGet("/databases" + q + "&limit=" + dState.limit + "&offset=" + dOffset);
           const latestDbs = latestDbSnapshots(data.metrics || []);
+          const qlTotal = data.queryLogsTotal ?? (data.queryLogs || []).length;
           content.innerHTML =
             '<div class="panel"><h3>Database Connections (' + latestDbs.length + ')</h3><table><thead><tr><th>Connection</th><th>Type</th><th>Status</th><th>Latency</th><th>Pool</th><th>Size</th><th>Locks</th></tr></thead><tbody>' +
             (latestDbs.map((d) => '<tr><td class="mono">' + esc(d.connectionName) + '</td><td><span class="badge b-info">' + esc(d.dbType) + '</span></td><td><span class="badge ' + (d.status === "up" ? "b-ok" : "b-err") + '">' + esc(d.status) + '</span></td><td class="mono">' + d.latencyMs + ' ms</td><td class="mono">' + (d.activeConnections ?? "-") + ' / ' + (d.maxConnections ?? "-") + '</td><td class="mono">' + fmtBytes(d.dbSizeBytes) + '</td><td class="mono">' + (d.activeLocks ?? "-") + '</td></tr>').join("") || '<tr><td colspan="7" class="empty">No database monitors configured.</td></tr>') +
             '</tbody></table></div>' +
-            '<div class="panel"><div class="panel-head"><h3>Executed Query Log (' + (data.queryLogs || []).length + ')</h3><button class="btn-subtle" data-jump-tab="logs">Open Full Logs</button></div><table><thead><tr><th>Time</th><th>Connection</th><th>Status</th><th>Duration</th><th>Trace</th><th>Query</th></tr></thead><tbody>' +
+            '<div class="panel"><div class="panel-head"><h3>Executed Query Log (' + qlTotal + ')</h3><button class="btn-subtle" data-jump-tab="logs">Open Full Logs</button></div><table><thead><tr><th>Time</th><th>Connection</th><th>Status</th><th>Duration</th><th>Trace</th><th>Query</th></tr></thead><tbody>' +
             ((data.queryLogs || []).map((ql) => '<tr><td class="mono">' + fmtTime(ql.timestamp) + '</td><td class="mono">' + esc(ql.connectionName) + '</td><td><span class="badge ' + (!ql.ok ? "b-err" : ql.slow ? "b-warn" : "b-ok") + '">' + (!ql.ok ? "ERR" : ql.slow ? "SLOW" : "OK") + '</span></td><td class="mono">' + ql.durationMs + ' ms</td><td>' + (ql.traceId ? '<button class="btn-link" data-trace-jump="' + esc(ql.traceId) + '">' + esc(String(ql.traceId).slice(0, 10)) + '</button>' : '-') + '</td><td class="mono" style="white-space:normal">' + esc(ql.fingerprint) + '</td></tr>').join("") || '<tr><td colspan="6" class="empty">No executed queries captured yet.</td></tr>') +
-            '</tbody></table></div>';
+            '</tbody></table>' + renderPager("dbq", qlTotal) + '</div>';
         } else if (activeTab === "server") {
           const data = await apiGet("/server" + q), s = data.latest;
           content.innerHTML = (s ?
@@ -990,12 +1043,25 @@
 
     const contentEl = document.getElementById("content");
     contentEl.addEventListener("click", (e) => {
+      const pageBtn = e.target.closest("button[data-page-scope]");
+      if (pageBtn) {
+        const sc = pageBtn.dataset.pageScope;
+        if (sc && pager[sc]) { pager[sc].page = Math.max(1, Number(pageBtn.dataset.pageVal || 1)); void safeRender(); }
+        return;
+      }
       const errBtn = e.target.closest("button[data-err-id]");
       if (errBtn) { void setErrorStatus(errBtn.dataset.errId, errBtn.dataset.errStatus); return; }
       const jumpBtn = e.target.closest("button[data-jump-tab]");
       if (jumpBtn) { switchTab(jumpBtn.dataset.jumpTab); return; }
       const traceBtn = e.target.closest("button[data-trace-jump]");
-      if (traceBtn) { logTraceId = traceBtn.dataset.traceJump || ""; switchTab("logs"); }
+      if (traceBtn) { logTraceId = traceBtn.dataset.traceJump || ""; pager.logs.page = 1; switchTab("logs"); }
+    });
+    contentEl.addEventListener("change", (e) => {
+      const limitSel = e.target.closest("select[data-limit-scope]");
+      if (limitSel) {
+        const sc = limitSel.dataset.limitScope;
+        if (sc && pager[sc]) { pager[sc].limit = Math.max(1, Number(limitSel.value || 25)); pager[sc].page = 1; void safeRender(); }
+      }
     });
     contentEl.addEventListener("mousemove", (e) => {
       const wrap = e.target.closest(".chart-wrap[data-chart-id]");
@@ -1028,8 +1094,8 @@
       connectSse();
     });
     document.getElementById("refreshBtn").addEventListener("click", () => void safeRender());
-    document.getElementById("projectSelect").addEventListener("change", () => void safeRender());
-    document.getElementById("windowSelect").addEventListener("change", () => void safeRender());
+    document.getElementById("projectSelect").addEventListener("change", () => { Object.keys(pager).forEach((k) => { pager[k].page = 1; }); void safeRender(); });
+    document.getElementById("windowSelect").addEventListener("change", () => { Object.keys(pager).forEach((k) => { pager[k].page = 1; }); void safeRender(); });
     document.getElementById("saveKeyBtn").addEventListener("click", () => {
       apiKey = document.getElementById("apiKeyInput").value.trim();
       sessionStorage.setItem("pyiv_api_key", apiKey);

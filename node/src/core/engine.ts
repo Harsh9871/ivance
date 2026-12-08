@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { loadAndResolveConfig } from "../config/loader.js";
 import { type NodeWatchPlugin, PluginManager } from "../plugins/manager.js";
 import { createStorageAdapter } from "../storage/manager.js";
+import { PersistentLogWriter } from "../storage/persistent-logs.js";
 import { RetentionManager } from "../storage/retention.js";
 import type { StorageAdapter } from "../types/adapters.js";
 import type { InitOptions, LogLevel, ResolvedNodeWatchConfig } from "../types/config.js";
@@ -91,6 +92,7 @@ export class NodeWatchEngine {
   public readonly redactor: TelemetryRedactor;
   public readonly plugins = new PluginManager();
   private readonly queue: BoundedRingBuffer<TelemetryEvent>;
+  private readonly logWriter: PersistentLogWriter;
   private readonly retention: RetentionManager;
   private readonly flushListeners = new Set<(writtenCount: number) => void>();
   private flushTimer: NodeJS.Timeout | null = null;
@@ -109,11 +111,13 @@ export class NodeWatchEngine {
     this.storage = storage;
     this.redactor = new TelemetryRedactor(config.security);
     this.queue = new BoundedRingBuffer<TelemetryEvent>(config.performance.maxQueueSize);
+    this.logWriter = new PersistentLogWriter(config.storage.logsDir, config.storage.persistLogs);
     this.retention = new RetentionManager(
       storage,
       config.storage.retentionMs,
       60 * 60 * 1000,
-      (err) => this.handleInternalError(err)
+      (err) => this.handleInternalError(err),
+      this.logWriter
     );
   }
 
@@ -421,6 +425,7 @@ export class NodeWatchEngine {
         const batch = partitionEvents(items);
         await this.plugins.runOnBeforeFlush(batch);
         await this.storage.writeBatch(batch);
+        this.logWriter.appendLogs(batch.logs);
         totalWritten += items.length;
       }
     } catch (err) {
@@ -449,8 +454,8 @@ export class NodeWatchEngine {
     };
   }
 
-  public async runRetentionCleanup(): Promise<{ deletedRows: number }> {
-    return this.retention.runOnce();
+  public async runRetentionCleanup(nowMs = Date.now()): Promise<{ deletedRows: number; deletedLogFiles?: number }> {
+    return this.retention.runOnce(nowMs);
   }
 
   public getInternalStats() {
