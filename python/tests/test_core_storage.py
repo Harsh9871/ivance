@@ -5,11 +5,17 @@ import unittest
 from pathlib import Path
 
 from pyivance import PyivanceClient
+from pyivance.adapters.postgres_monitor import PostgresMonitorAdapter
 from pyivance.config.loader import load_and_resolve_config, sanitize_config_for_display
 from pyivance.dashboard.renderer import render_dashboard_html
 
 
 class TestCoreAndStorage(unittest.TestCase):
+    def test_postgres_monitor_graceful_status(self) -> None:
+        adapter = PostgresMonitorAdapter("unreachable", {"type": "postgres", "host": "127.0.0.1", "port": 1, "database": "x"})
+        stats = adapter.collect_stats()
+        self.assertEqual(stats["metric"]["status"], "down")
+        self.assertEqual(stats["metric"]["connection_name"], "unreachable")
     def test_config_pyivance_discovery_and_redaction(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             os.environ["PYIV_TEST_SECRET"] = "top-secret-99"
