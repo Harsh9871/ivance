@@ -360,6 +360,7 @@ export class PostgresStorageAdapter implements StorageAdapter {
     if (filter.slowOnly) qb.add("is_slow = ?", true);
     if (filter.method) qb.add("UPPER(method) = UPPER(?)", filter.method);
     if (filter.pathContains) qb.add("path ILIKE ?", `%${filter.pathContains}%`);
+    if (filter.traceId) qb.add("trace_id = ?", filter.traceId);
 
     const where = qb.whereSql();
     const countRes = await this.ensurePool().query(`SELECT COUNT(*)::int AS cnt FROM ${this.p}request_logs ${where}`, [...qb.values()]);

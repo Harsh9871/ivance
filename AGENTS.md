@@ -1,7 +1,12 @@
 # AGENTS.md — Repository Instructions for Nodivance & Pyivance
 
-## Dual-Runtime Vision (`nodivance` + `pyivance`)
-This monorepo houses **`nodivance`** in [`node/`](node/) (`npm install nodivance`) and its sibling Python ecosystem runtime **`pyivance`** in [`python/`](python/) (`pip install pyivance`), developed alongside Node.js with shared telemetry semantics and dashboard parity.
+## Dual-Runtime Vision (`nodivance` + `pyivance` + `devivance`)
+This monorepo houses **`nodivance`** in [`node/`](node/) (`npm install nodivance`), its sibling Python ecosystem runtime **`pyivance`** in [`python/`](python/) (`pip install pyivance`), and the standalone Chrome MV3 DevTools extension **`devivance`** in [`devivance/`](devivance/) connecting Chrome Inspect Element & Network directly to both runtimes.
+
+### Chrome Extension (`devivance` in `devivance/`) Rules
+- **Standalone MV3 Extension**: Keep `devivance/` zero-bundler static HTML/CSS/JS (Manifest V3) connecting seamlessly to both `nodivance` (`/_nodewatch`) and `pyivance` (`/_pyivance`) via `/api/devtools/handshake` and `/api/traces/:traceId`.
+- **Optional `.env` Secret & Auto-Config**: Both `nodivance` and `pyivance` support optional `IVANCE_SECRET` loaded automatically from `.env` (plus opt-in `autoGenerateSecret` / `init-secret` CLI helpers) and accepted via `X-Ivance-Secret`.
+- **Version Parity**: Keep `nodivance`, `pyivance`, and `devivance` synchronized on the same semantic version across coordinated releases.
 
 ### Python Package (`pyivance` in `python/`) Rules
 - **Package Name**: `pyivance` (`pip install pyivance`).

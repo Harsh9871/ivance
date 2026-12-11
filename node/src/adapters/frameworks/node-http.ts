@@ -4,11 +4,13 @@ import { runWithTraceContext } from "../../core/context.js";
 import {
   type AdapterOptions,
   type EngineAccessor,
+  attachTraceHeadersToNodeRes,
   extractClientIp,
   extractPathname,
   isDashboardPath,
   isSseStreamPath,
   readNodeRequestBody,
+  resolveRequestTraceId,
   shouldExcludePath,
   writeNormalizedResponseToNodeRes,
 } from "./base.js";
@@ -21,9 +23,13 @@ export function trackNodeHttpRequest(
   res: ServerResponse,
   options: { route?: string; traceId?: string } = {}
 ): string {
-  const traceId = options.traceId ?? crypto.randomUUID();
+  const traceId = options.traceId ?? resolveRequestTraceId(req.headers);
   const startNs = process.hrtime.bigint();
   const rawUrl = req.url || "/";
+  const engine = accessor.getEngine();
+  if (engine) {
+    attachTraceHeadersToNodeRes(engine, res, traceId);
+  }
   let recorded = false;
 
   const recordOnce = () => {
@@ -157,7 +163,11 @@ export function createKoaMiddleware(accessor: EngineAccessor, options: AdapterOp
     }
 
     const startNs = process.hrtime.bigint();
-    const traceId = crypto.randomUUID();
+    const traceId = resolveRequestTraceId(ctx.headers);
+    if (engine.config.dashboard.devtools.traceHeaders) {
+      ctx.set("X-Ivance-Trace-Id", traceId);
+      ctx.set("X-Ivance-Runtime", "nodivance");
+    }
     let errored = false;
     try {
       await runWithTraceContext(

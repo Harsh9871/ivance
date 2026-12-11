@@ -530,6 +530,10 @@ export class SqliteStorageAdapter implements StorageAdapter {
       conditions.push("path LIKE ?");
       params.push(`%${filter.pathContains}%`);
     }
+    if (filter.traceId) {
+      conditions.push("trace_id = ?");
+      params.push(filter.traceId);
+    }
 
     const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
     const countRow = db.prepare(`SELECT COUNT(*) AS cnt FROM nw_request_logs ${whereSql}`).get(...params);
@@ -951,6 +955,33 @@ export class SqliteStorageAdapter implements StorageAdapter {
          FROM nw_error_events WHERE group_id = ? ORDER BY timestamp DESC LIMIT ?`
       )
       .all(groupId, safeLimit);
+
+    return rows.map((r) => ({
+      id: String(r.id),
+      groupId: String(r.group_id),
+      projectId: String(r.project_id),
+      timestamp: Number(r.timestamp),
+      stackTrace: r.stack_trace ? String(r.stack_trace) : undefined,
+      context: r.context_json ? (JSON.parse(String(r.context_json)) as Record<string, unknown>) : undefined,
+      traceId: r.trace_id ? String(r.trace_id) : undefined,
+    }));
+  }
+
+  public async queryErrorEventsByTraceId(traceId: string, projectId?: string): Promise<ErrorEventRecord[]> {
+    const db = this.ensureDb();
+    const rows = projectId
+      ? db
+          .prepare(
+            `SELECT id, group_id, project_id, timestamp, stack_trace, context_json, trace_id
+             FROM nw_error_events WHERE trace_id = ? AND project_id = ? ORDER BY timestamp DESC LIMIT 100`
+          )
+          .all(traceId, projectId)
+      : db
+          .prepare(
+            `SELECT id, group_id, project_id, timestamp, stack_trace, context_json, trace_id
+             FROM nw_error_events WHERE trace_id = ? ORDER BY timestamp DESC LIMIT 100`
+          )
+          .all(traceId);
 
     return rows.map((r) => ({
       id: String(r.id),

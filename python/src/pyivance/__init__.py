@@ -1,10 +1,10 @@
 from .adapters.django_adapter import PyivanceDjangoMiddleware
 from .adapters.fastapi_adapter import PyivanceASGIMiddleware
 from .adapters.flask_adapter import PyivanceWSGIMiddleware
-from .config.loader import define_config
+from .config.loader import define_config, ensure_dotenv_secret, load_dotenv, resolve_secret_from_env
 from .sdk import PyivanceClient, default_client
 
-__version__ = "4.5.0"
+__version__ = "5.0.0"
 
 init = default_client.init
 create = PyivanceClient
@@ -45,6 +45,7 @@ __all__ = [
     "default_client",
     "define_config",
     "django",
+    "ensure_dotenv_secret",
     "error",
     "fastapi",
     "flask",
@@ -56,12 +57,14 @@ __all__ = [
     "info",
     "init",
     "instrument_db",
+    "load_dotenv",
     "log",
     "record_audit_event",
     "record_failed_login",
     "record_job",
     "record_rate_limit",
     "record_security_event",
+    "resolve_secret_from_env",
     "shutdown",
     "track_conversion",
     "track_event",

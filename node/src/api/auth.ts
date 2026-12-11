@@ -8,22 +8,35 @@ function timingSafeEquals(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+export interface AuthCheckOptions {
+  apiKey?: string;
+  username?: string;
+  password?: string;
+  devtools?: { secret?: string };
+}
+
 export function isAuthorizedRequest(
   headers: Record<string, string | string[] | undefined>,
   queryApiKey: string | null,
-  auth?: DashboardAuthConfig
+  auth?: AuthCheckOptions | DashboardAuthConfig
 ): { authorized: boolean; challengeBasic?: boolean } {
-  if (!auth || (!auth.apiKey && !(auth.username && auth.password))) {
+  const devtoolsSecret = (auth as AuthCheckOptions | undefined)?.devtools?.secret;
+  const effectiveKey = auth?.apiKey || devtoolsSecret;
+  if (!auth || (!effectiveKey && !(auth.username && auth.password))) {
     return { authorized: true };
   }
 
-  const xKeyRaw = headers["x-nodewatch-key"];
-  const xKey = Array.isArray(xKeyRaw) ? xKeyRaw[0] : xKeyRaw;
-  if (auth.apiKey && xKey && timingSafeEquals(xKey, auth.apiKey)) {
-    return { authorized: true };
+  const candidateSecrets = [auth.apiKey, devtoolsSecret].filter((v): v is string => Boolean(v));
+
+  for (const hdrName of ["x-ivance-secret", "x-ivance-key", "x-nodewatch-key", "x-pyivance-key"]) {
+    const raw = headers[hdrName];
+    const val = Array.isArray(raw) ? raw[0] : raw;
+    if (val && candidateSecrets.some((sec) => timingSafeEquals(val, sec))) {
+      return { authorized: true };
+    }
   }
 
-  if (auth.apiKey && queryApiKey && timingSafeEquals(queryApiKey, auth.apiKey)) {
+  if (queryApiKey && candidateSecrets.some((sec) => timingSafeEquals(queryApiKey, sec))) {
     return { authorized: true };
   }
 
@@ -31,9 +44,9 @@ export function isAuthorizedRequest(
   const authHeader = Array.isArray(authHeaderRaw) ? authHeaderRaw[0] : authHeaderRaw;
 
   if (authHeader) {
-    if (auth.apiKey && authHeader.toLowerCase().startsWith("bearer ")) {
+    if (candidateSecrets.length > 0 && authHeader.toLowerCase().startsWith("bearer ")) {
       const token = authHeader.slice(7).trim();
-      if (timingSafeEquals(token, auth.apiKey)) {
+      if (candidateSecrets.some((sec) => timingSafeEquals(token, sec))) {
         return { authorized: true };
       }
     }
@@ -54,6 +67,6 @@ export function isAuthorizedRequest(
 
   return {
     authorized: false,
-    challengeBasic: Boolean(auth.username && auth.password && !auth.apiKey),
+    challengeBasic: Boolean(auth.username && auth.password && candidateSecrets.length === 0),
   };
 }

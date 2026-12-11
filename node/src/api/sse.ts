@@ -79,7 +79,11 @@ export class SseStreamManager {
     headers: Record<string, string | string[] | undefined>
   ): { authorized: boolean; challengeBasic?: boolean } {
     const parsed = new URL(reqUrl, "http://127.0.0.1");
-    return isAuthorizedRequest(headers, parsed.searchParams.get("apiKey"), this.engine.config.dashboard.auth);
+    const secretParam = parsed.searchParams.get("apiKey") || parsed.searchParams.get("secret");
+    return isAuthorizedRequest(headers, secretParam, {
+      ...this.engine.config.dashboard.auth,
+      devtools: this.engine.config.dashboard.devtools,
+    });
   }
 
   public handleNodeSse(

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyivance"
-version = "4.5.0"
+version = "5.0.0"
 description = "Lightweight observability, telemetry, and live SSE Bento dashboard for FastAPI, Flask, and Django."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -31,6 +31,9 @@ dev = [
 [project.urls]
 Homepage = "https://github.com/Harsh9871/ivance"
 Repository = "https://github.com/Harsh9871/ivance"
+
+[project.scripts]
+pyivance = "pyivance.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

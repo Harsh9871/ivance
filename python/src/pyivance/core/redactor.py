@@ -19,6 +19,10 @@ SENSITIVE_KEYS = {
     "api_key",
     "authorization",
     "cookie",
+    "x-ivance-secret",
+    "x-ivance-key",
+    "x-pyivance-key",
+    "x-nodewatch-key",
     "creditcard",
     "ssn",
 }

@@ -5,11 +5,13 @@ import { runWithTraceContext } from "../../core/context.js";
 import {
   type AdapterOptions,
   type EngineAccessor,
+  attachTraceHeadersToNodeRes,
   extractClientIp,
   extractPathname,
   isDashboardPath,
   isSseStreamPath,
   readNodeRequestBody,
+  resolveRequestTraceId,
   shouldExcludePath,
   writeNormalizedResponseToNodeRes,
 } from "./base.js";
@@ -84,7 +86,8 @@ export function createExpressMiddleware(accessor: EngineAccessor, options: Adapt
       }
 
       const startNs = process.hrtime.bigint();
-      const traceId = crypto.randomUUID();
+      const traceId = resolveRequestTraceId(req.headers);
+      attachTraceHeadersToNodeRes(engine, res, traceId);
       const clientIp = req.ip || extractClientIp(req.headers, req.socket?.remoteAddress);
       inspectAndRecordSuspiciousRequest(engine, rawUrl, req.headers, clientIp);
       let recorded = false;

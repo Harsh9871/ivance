@@ -511,6 +511,7 @@ class SqliteStorageAdapter:
         min_status: int | None = None,
         path_contains: str | None = None,
         slow_only: bool = False,
+        trace_id: str | None = None,
     ) -> dict[str, Any]:
         with self._lock:
             clauses, params = self._time_where(project_id, from_ts, to_ts)
@@ -528,6 +529,9 @@ class SqliteStorageAdapter:
                 params.extend([f"%{path_contains}%", f"%{path_contains}%"])
             if slow_only:
                 extra.append("is_slow = 1")
+            if trace_id:
+                extra.append("trace_id = ?")
+                params.append(trace_id)
             where_sql = f"WHERE {' AND '.join(extra)}" if extra else ""
             conn = self._require_conn()
             total = conn.execute(f"SELECT COUNT(*) FROM nw_request_logs {where_sql}", params).fetchone()[0]
@@ -661,6 +665,32 @@ class SqliteStorageAdapter:
             cur = conn.execute("UPDATE nw_error_groups SET status = ? WHERE id = ?", (status, group_id))
             conn.commit()
             return cur.rowcount > 0
+
+    def query_error_events_by_trace_id(self, trace_id: str, project_id: str | None = None) -> list[dict[str, Any]]:
+        with self._lock:
+            conn = self._require_conn()
+            if project_id:
+                rows = conn.execute(
+                    "SELECT id, group_id, project_id, timestamp, stack_trace, context_json, trace_id FROM nw_error_events WHERE trace_id = ? AND project_id = ? ORDER BY timestamp DESC LIMIT 100",
+                    (trace_id, project_id),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT id, group_id, project_id, timestamp, stack_trace, context_json, trace_id FROM nw_error_events WHERE trace_id = ? ORDER BY timestamp DESC LIMIT 100",
+                    (trace_id,),
+                ).fetchall()
+        return [
+            {
+                "id": r["id"],
+                "groupId": r["group_id"],
+                "projectId": r["project_id"],
+                "timestamp": r["timestamp"],
+                "stackTrace": r["stack_trace"],
+                "context": json.loads(r["context_json"]) if r["context_json"] else None,
+                "traceId": r["trace_id"],
+            }
+            for r in rows
+        ]
 
     def query_db_metrics(self, *, project_id: str | None = None, from_ts: int | None = None, to_ts: int | None = None, limit: int = 100) -> list[dict[str, Any]]:
         with self._lock:

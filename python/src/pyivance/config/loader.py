@@ -4,6 +4,7 @@ import hashlib
 import importlib.util
 import os
 import re
+import secrets
 import socket
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,80 @@ ENV_INTERP_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
 def define_config(config: dict[str, Any]) -> dict[str, Any]:
     """Identity helper for typed IDE authoring inside config.pyivance.py."""
     return config
+
+
+def load_dotenv(cwd: str | Path, env: dict[str, str] | None = None) -> dict[str, str]:
+    """Lightweight zero-dep loader for `.env` and `.env.local` in `cwd`."""
+    target_env = os.environ if env is None else env
+    loaded: dict[str, str] = {}
+    base = Path(cwd)
+    for fname in (".env", ".env.local"):
+        fpath = base / fname
+        if not fpath.is_file():
+            continue
+        try:
+            raw = fpath.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        for raw_line in raw.splitlines():
+            trimmed = raw_line.strip()
+            if not trimmed or trimmed.startswith("#"):
+                continue
+            if trimmed.startswith("export "):
+                trimmed = trimmed[7:].strip()
+            if "=" not in trimmed:
+                continue
+            key, val = trimmed.split("=", 1)
+            key = key.strip()
+            if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", key):
+                continue
+            val = val.strip()
+            if (val.startswith('"') and val.endswith('"')) or (val.startswith("'") and val.endswith("'")):
+                val = val[1:-1]
+            elif " #" in val:
+                val = val.split(" #", 1)[0].strip()
+            loaded[key] = val
+            target_env.setdefault(key, val)
+    return loaded
+
+
+def resolve_secret_from_env(env: dict[str, str] | None = None) -> str | None:
+    target_env = os.environ if env is None else env
+    val = (target_env.get("IVANCE_SECRET") or target_env.get("PYIVANCE_SECRET") or "").strip()
+    return val or None
+
+
+def ensure_dotenv_secret(
+    cwd: str | Path,
+    *,
+    env_var_name: str = "IVANCE_SECRET",
+    secret: str | None = None,
+    env: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """Ensures an optional Devivance secret exists in `.env` (auto-generating one if missing)."""
+    target_env = os.environ if env is None else env
+    base = Path(cwd).resolve()
+    load_dotenv(base, target_env)
+
+    existing = (target_env.get(env_var_name) or "").strip()
+    env_path = base / ".env"
+    if existing:
+        return {"secret": existing, "envPath": str(env_path), "created": False}
+
+    new_secret = (secret or "").strip() or f"iv_{secrets.token_hex(24)}"
+    line = f"{env_var_name}={new_secret}\n"
+    if env_path.exists():
+        content = env_path.read_text(encoding="utf-8")
+        prefix = "" if (not content or content.endswith("\n")) else "\n"
+        env_path.write_text(content + prefix + line, encoding="utf-8")
+    else:
+        env_path.write_text(f"# Added by pyivance / devivance\n{line}", encoding="utf-8")
+        try:
+            os.chmod(env_path, 0o600)
+        except OSError:
+            pass
+    target_env[env_var_name] = new_secret
+    return {"secret": new_secret, "envPath": str(env_path), "created": True}
 
 
 def redact_connection_string(uri: str) -> str:
@@ -154,6 +229,7 @@ def load_and_resolve_config(
     inline = dict(options or {})
     resolved_cwd = Path(inline.pop("cwd", cwd) or os.getcwd()).resolve()
     explicit_cfg_path = inline.pop("config_path", config_path)
+    load_dotenv(resolved_cwd)
 
     file_path = discover_config_file(resolved_cwd, explicit_cfg_path)
     file_cfg = _load_python_config_module(file_path) if file_path else {}
@@ -209,6 +285,22 @@ def load_and_resolve_config(
     srv_raw = merged.get("server") or {}
     sec_raw = merged.get("security") or {}
 
+    dt_raw = dash_raw.get("devtools") or {}
+    trace_headers = bool(dt_raw.get("trace_headers", dt_raw.get("traceHeaders", True)))
+    auto_gen_secret = bool(dt_raw.get("auto_generate_secret", dt_raw.get("autoGenerateSecret", False)))
+    env_secret = resolve_secret_from_env()
+    dt_secret = (str(dt_raw.get("secret")).strip() if dt_raw.get("secret") else None) or env_secret
+
+    auth_raw = dict(dash_raw.get("auth") or {}) if dash_raw.get("auth") else {}
+    explicit_api_key = str(auth_raw.get("api_key") or auth_raw.get("apiKey") or "").strip() or None
+    if auto_gen_secret and not explicit_api_key and not dt_secret:
+        gen = ensure_dotenv_secret(resolved_cwd)
+        dt_secret = str(gen["secret"])
+    effective_api_key = explicit_api_key or dt_secret
+    if effective_api_key:
+        auth_raw["api_key"] = effective_api_key
+    resolved_auth = auth_raw if auth_raw else None
+
     return {
         "cwd": str(resolved_cwd),
         "config_file_path": str(file_path) if file_path else None,
@@ -225,7 +317,12 @@ def load_and_resolve_config(
             "host": str(dash_raw.get("host", "127.0.0.1")),
             "port": dash_raw.get("port"),
             "watermark": str(dash_raw.get("watermark", "powered by pyivance - Raithatha Harsh")),
-            "auth": dash_raw.get("auth"),
+            "auth": resolved_auth,
+            "devtools": {
+                "trace_headers": trace_headers,
+                "auto_generate_secret": auto_gen_secret,
+                "secret": dt_secret or explicit_api_key,
+            },
         },
         "monitoring": monitoring,
         "database": merged.get("database") or {},

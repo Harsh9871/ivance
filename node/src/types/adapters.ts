@@ -105,6 +105,7 @@ export interface RequestQuery extends PaginationFilter {
   slowOnly?: boolean;
   method?: string;
   pathContains?: string;
+  traceId?: string;
 }
 
 export interface LogQuery extends PaginationFilter {
@@ -266,6 +267,7 @@ export interface StorageAdapter {
   queryLogs(filter: LogQuery): Promise<PaginatedResult<Omit<AppLogEvent, "kind">>>;
   queryErrors(filter: ErrorQuery): Promise<PaginatedResult<ErrorGroupRecord>>;
   queryErrorEvents(groupId: string, limit?: number): Promise<ErrorEventRecord[]>;
+  queryErrorEventsByTraceId?(traceId: string, projectId?: string): Promise<ErrorEventRecord[]>;
   updateErrorStatus(groupId: string, status: ErrorGroupRecord["status"]): Promise<boolean>;
   queryDbMetrics(filter: DbStatsQuery): Promise<Array<Omit<DbMetricSnapshot, "kind">>>;
   queryDbSlowQueries(filter: DbStatsQuery): Promise<Array<Omit<DbSlowQueryEvent, "kind">>>;
