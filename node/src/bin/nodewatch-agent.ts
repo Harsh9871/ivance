@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { ensureDotEnvSecret } from "../config/env.js";
 import { UbuntuAgent } from "../agent/ubuntu-agent.js";
 
 function parseArgs(argv: string[]) {
@@ -19,7 +20,22 @@ function parseArgs(argv: string[]) {
 }
 
 async function main() {
-  const args = parseArgs(process.argv.slice(2));
+  const rawArgv = process.argv.slice(2);
+  const args = parseArgs(rawArgv);
+
+  if (rawArgv[0] === "init-secret" || args["init-secret"] === "true") {
+    const result = ensureDotEnvSecret(args.cwd || process.cwd(), {
+      envVarName: args["env-var"] || "IVANCE_SECRET",
+      secret: args.secret,
+    });
+    process.stdout.write(
+      `[Nodivance] ${result.created ? "Generated" : "Using existing"} IVANCE_SECRET in ${result.envPath}\n`
+    );
+    if (args.show === "true" || result.created) {
+      process.stdout.write(`IVANCE_SECRET=${result.secret}\n`);
+    }
+    return;
+  }
   const agent = await UbuntuAgent.create({
     configPath: args.config,
     collectorUrl: args.url || process.env.NODEWATCH_COLLECTOR_URL,

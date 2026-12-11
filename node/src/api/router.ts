@@ -15,6 +15,10 @@ import type {
 import type { LogLevel } from "../types/config.js";
 import { isAuthorizedRequest } from "./auth.js";
 
+const CORS_ALLOW_HEADERS =
+  "Content-Type, Authorization, X-NodeWatch-Key, X-Pyivance-Key, X-Ivance-Key, X-Ivance-Secret, X-Ivance-Trace-Id";
+const NODIVANCE_VERSION = "5.0.0";
+
 function jsonResponse(
   status: number,
   data: unknown,
@@ -24,8 +28,9 @@ function jsonResponse(
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
     "access-control-allow-origin": "*",
-    "access-control-allow-headers": "Content-Type, Authorization, X-NodeWatch-Key",
+    "access-control-allow-headers": CORS_ALLOW_HEADERS,
     "access-control-allow-methods": "GET, POST, OPTIONS",
+    "access-control-expose-headers": "X-Ivance-Trace-Id, X-Ivance-Runtime",
     ...extraHeaders,
   };
   return {
@@ -58,8 +63,9 @@ export function createDashboardRouter(
         status: 204,
         headers: {
           "access-control-allow-origin": "*",
-          "access-control-allow-headers": "Content-Type, Authorization, X-NodeWatch-Key",
-          "access-control-allow-methods": "GET, OPTIONS",
+          "access-control-allow-headers": CORS_ALLOW_HEADERS,
+          "access-control-allow-methods": "GET, POST, OPTIONS",
+          "access-control-expose-headers": "X-Ivance-Trace-Id, X-Ivance-Runtime",
         },
         body: "",
       };
@@ -103,8 +109,36 @@ export function createDashboardRouter(
       return jsonResponse(404, { error: "Not found" });
     }
 
+    const authOptions = {
+      ...dashboard.auth,
+      devtools: dashboard.devtools,
+    };
+    const secretParam = parsed.searchParams.get("apiKey") || parsed.searchParams.get("secret");
+
+    if (relPath === "/api/devtools/handshake") {
+      const authCheck = isAuthorizedRequest(req.headers, secretParam, authOptions);
+      const authRequired = Boolean(
+        authOptions.apiKey ||
+          authOptions.devtools?.secret ||
+          (authOptions.username && authOptions.password)
+      );
+      return jsonResponse(200, {
+        ok: true,
+        runtime: "nodivance",
+        version: NODIVANCE_VERSION,
+        appName: engine.config.app.name,
+        environment: engine.config.app.environment,
+        projectId: engine.config.app.projectId,
+        basePath,
+        authRequired,
+        secretEnvVar: "IVANCE_SECRET",
+        traceHeaders: dashboard.devtools.traceHeaders,
+        authenticated: authCheck.authorized,
+      });
+    }
+
     // Authenticate all API routes when auth is configured
-    const authResult = isAuthorizedRequest(req.headers, parsed.searchParams.get("apiKey"), dashboard.auth);
+    const authResult = isAuthorizedRequest(req.headers, secretParam, authOptions);
     if (!authResult.authorized) {
       const challengeHeaders: Record<string, string> | undefined = authResult.challengeBasic
         ? { "www-authenticate": 'Basic realm="NodeWatch API"' }
@@ -216,6 +250,47 @@ export function createDashboardRouter(
         }
         const events = await engine.storage.queryErrorEvents(rest, limit ?? 50);
         return jsonResponse(200, { groupId: rest, events });
+      }
+
+      if (apiPath === "/traces" || apiPath.startsWith("/traces/")) {
+        const traceId = (apiPath.startsWith("/traces/")
+          ? decodeURIComponent(apiPath.slice("/traces/".length))
+          : sp.get("traceId") || ""
+        ).trim();
+        if (!traceId) {
+          return jsonResponse(400, { error: "Missing traceId" });
+        }
+        const [reqRes, logRes, errorEvents] = await Promise.all([
+          engine.storage.queryRequests({ projectId, traceId, limit: 20 }),
+          engine.storage.queryLogs({ projectId, traceId, limit: 200 }),
+          engine.storage.queryErrorEventsByTraceId
+            ? engine.storage.queryErrorEventsByTraceId(traceId, projectId)
+            : Promise.resolve([]),
+        ]);
+        const dbQueries = logRes.items
+          .filter((l) => l.meta?.kind === "db_query")
+          .map((l) => ({
+            id: l.id,
+            timestamp: l.timestamp,
+            level: l.level,
+            connectionName: String(l.meta?.connectionName ?? ""),
+            fingerprint: String(l.meta?.fingerprint ?? l.message),
+            durationMs: Number(l.meta?.durationMs ?? 0),
+            slow: Boolean(l.meta?.slow),
+            ok: l.meta?.ok !== false,
+            error: typeof l.meta?.error === "string" ? l.meta.error : undefined,
+            traceId: l.traceId,
+          }));
+        const appLogs = logRes.items.filter((l) => l.meta?.kind !== "db_query");
+        return jsonResponse(200, {
+          traceId,
+          runtime: "nodivance",
+          request: reqRes.items[0] ?? null,
+          requests: reqRes.items,
+          logs: appLogs,
+          dbQueries,
+          errors: errorEvents,
+        });
       }
 
       if (apiPath === "/analytics") {

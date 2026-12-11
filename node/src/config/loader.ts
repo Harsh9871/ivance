@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { InitOptions, NodeWatchConfig, ResolvedNodeWatchConfig } from "../types/config.js";
-import { applyEnvironmentOverrides, deepMerge, resolveEnvReferences } from "./env.js";
+import { applyEnvironmentOverrides, deepMerge, loadDotEnv, resolveEnvReferences } from "./env.js";
 import { NodeWatchConfigError } from "./errors.js";
 import { extractInlineConfig, validateAndResolveConfig } from "./validator.js";
 
@@ -145,6 +145,7 @@ export async function loadAndResolveConfig(
   env: NodeJS.ProcessEnv = process.env
 ): Promise<ResolvedNodeWatchConfig> {
   const cwd = path.resolve(options.cwd ?? process.cwd());
+  loadDotEnv(cwd, env);
   const configFilePath = discoverConfigFile(cwd, options.configPath, env);
 
   let fileConfig: NodeWatchConfig = {};

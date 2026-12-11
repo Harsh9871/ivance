@@ -8,6 +8,7 @@ import {
   extractPathname,
   isDashboardPath,
   isSseStreamPath,
+  resolveRequestTraceId,
   shouldExcludePath,
 } from "./base.js";
 
@@ -85,7 +86,7 @@ export function createFastifyPlugin(accessor: EngineAccessor): FastifyPlugin {
       fastify.all(`${basePath}/*`, forwardDash);
     }
 
-    fastify.addHook("onRequest", (req: FastifyLikeRequest, _reply: FastifyLikeReply, done: () => void) => {
+    fastify.addHook("onRequest", (req: FastifyLikeRequest, reply: FastifyLikeReply, done: () => void) => {
       const pathname = extractPathname(req.url);
       if (
         (engine && engine.config.dashboard.enabled && isDashboardPath(pathname, engine.config.dashboard.basePath)) ||
@@ -95,9 +96,14 @@ export function createFastifyPlugin(accessor: EngineAccessor): FastifyPlugin {
         return;
       }
 
-      const traceId = crypto.randomUUID();
+      const traceId = resolveRequestTraceId(req.headers);
       req[NW_START_SYM] = process.hrtime.bigint();
       req[NW_TRACE_SYM] = traceId;
+      if (engine?.config.dashboard.devtools.traceHeaders) {
+        reply.header("X-Ivance-Trace-Id", traceId);
+        reply.header("X-Ivance-Runtime", "nodivance");
+        reply.header("Access-Control-Expose-Headers", "X-Ivance-Trace-Id, X-Ivance-Runtime");
+      }
 
       runWithTraceContext(
         { traceId, method: req.method, route: req.routeOptions?.url || pathname },

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 import uuid
 from typing import Any, Awaitable, Callable
@@ -9,6 +10,15 @@ from urllib.parse import parse_qs
 from ..api.auth import is_authorized_request
 from ..collectors.security_collector import inspect_and_record_suspicious_request
 from ..core.context import TraceContext, run_with_trace_context
+
+_TRACE_ID_RE = re.compile(r"^[A-Za-z0-9._-]{8,128}$")
+
+
+def _resolve_trace_id(headers: dict[str, str]) -> str:
+    candidate = (headers.get("x-ivance-trace-id") or "").strip()
+    if candidate and _TRACE_ID_RE.match(candidate):
+        return candidate
+    return str(uuid.uuid4())
 
 
 def _scope_headers(scope: dict[str, Any]) -> dict[str, str]:
@@ -51,7 +61,12 @@ class PyivanceASGIMiddleware:
         if engine and router and engine.config["dashboard"]["enabled"] and router.is_dashboard_path(path):
             if sse and method == "GET" and router.is_sse_path(path):
                 sp = {k: v[0] for k, v in parse_qs(query_str).items() if v}
-                ok, challenge = is_authorized_request(headers, sp.get("apiKey"), engine.config["dashboard"].get("auth"))
+                ok, challenge = is_authorized_request(
+                    headers,
+                    sp.get("apiKey") or sp.get("secret"),
+                    engine.config["dashboard"].get("auth"),
+                    engine.config["dashboard"].get("devtools"),
+                )
                 if not ok:
                     hdrs = [(b"content-type", b"application/json; charset=utf-8")]
                     if challenge:
@@ -96,13 +111,24 @@ class PyivanceASGIMiddleware:
         if engine:
             inspect_and_record_suspicious_request(engine, raw_url, headers, client_ip)
 
-        trace_id = str(uuid.uuid4())
+        trace_id = _resolve_trace_id(headers)
         t0 = time.perf_counter()
         status_holder = {"status": 200}
+        emit_trace_headers = bool(engine and (engine.config["dashboard"].get("devtools") or {}).get("trace_headers", True))
 
         async def wrapped_send(msg: dict[str, Any]) -> None:
             if msg.get("type") == "http.response.start":
                 status_holder["status"] = int(msg.get("status", 200))
+                if emit_trace_headers:
+                    hdrs = list(msg.get("headers") or [])
+                    lower_names = {k.lower() for k, _ in hdrs}
+                    if b"x-ivance-trace-id" not in lower_names:
+                        hdrs.append((b"x-ivance-trace-id", trace_id.encode("latin1")))
+                    if b"x-ivance-runtime" not in lower_names:
+                        hdrs.append((b"x-ivance-runtime", b"pyivance"))
+                    if b"access-control-expose-headers" not in lower_names:
+                        hdrs.append((b"access-control-expose-headers", b"X-Ivance-Trace-Id, X-Ivance-Runtime"))
+                    msg = {**msg, "headers": hdrs}
             await send(msg)
 
         try:

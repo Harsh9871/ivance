@@ -335,6 +335,7 @@ export class MongoStorageAdapter implements StorageAdapter {
     if (filter.slowOnly) q.isSlow = true;
     if (filter.method) q.method = filter.method.toUpperCase();
     if (filter.pathContains) q.path = { $regex: filter.pathContains, $options: "i" };
+    if (filter.traceId) q.traceId = filter.traceId;
 
     const col = this.col("request_logs");
     const total = await col.countDocuments(q);

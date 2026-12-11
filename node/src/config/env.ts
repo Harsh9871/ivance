@@ -1,3 +1,6 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import type { NodeWatchConfig } from "../types/config.js";
 import { NodeWatchConfigError } from "./errors.js";
 
@@ -5,6 +8,86 @@ const ENV_INTERPOLATION_RE = /\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g;
 const ENV_PREFIX_RE = /^env:([A-Za-z_][A-Za-z0-9_]*)$/;
 
 const SENSITIVE_KEY_RE = /^(password|apiKey|collectorApiKey|botToken|secret|token|connectionString|pass|auth)$/i;
+
+/**
+ * Minimal zero-dependency parser for `.env` / `.env.local` files in `cwd`.
+ * Does not override keys already defined in `env`.
+ */
+export function loadDotEnv(cwd: string, env: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  const loaded: Record<string, string> = {};
+  for (const filename of [".env", ".env.local"]) {
+    const filePath = path.join(cwd, filename);
+    if (!fs.existsSync(filePath)) continue;
+    let raw = "";
+    try {
+      const stat = fs.statSync(filePath);
+      if (!stat.isFile()) continue;
+      raw = fs.readFileSync(filePath, "utf8");
+    } catch {
+      continue;
+    }
+    for (const lineRaw of raw.split(/\r?\n/)) {
+      const trimmed = lineRaw.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      const cleanLine = trimmed.startsWith("export ") ? trimmed.slice(7).trim() : trimmed;
+      const eqIdx = cleanLine.indexOf("=");
+      if (eqIdx <= 0) continue;
+      const key = cleanLine.slice(0, eqIdx).trim();
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) continue;
+      let val = cleanLine.slice(eqIdx + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      } else {
+        const hashIdx = val.indexOf(" #");
+        if (hashIdx !== -1) val = val.slice(0, hashIdx).trim();
+      }
+      loaded[key] = val;
+      if (env[key] === undefined) {
+        env[key] = val;
+      }
+    }
+  }
+  return loaded;
+}
+
+export function resolveSecretFromEnv(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const candidate = env.IVANCE_SECRET || env.NODIVANCE_SECRET;
+  const trimmed = candidate?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : undefined;
+}
+
+/**
+ * Ensures an optional Devivance secret exists in `.env` (auto-generating one if missing).
+ */
+export function ensureDotEnvSecret(
+  cwd: string,
+  options: { envVarName?: string; secret?: string; env?: NodeJS.ProcessEnv } = {}
+): { secret: string; envPath: string; created: boolean } {
+  const envVarName = options.envVarName || "IVANCE_SECRET";
+  const env = options.env ?? process.env;
+  loadDotEnv(cwd, env);
+
+  const existing = env[envVarName]?.trim();
+  const envPath = path.join(cwd, ".env");
+  if (existing) {
+    return { secret: existing, envPath, created: false };
+  }
+
+  const secret = (options.secret?.trim() || `iv_${crypto.randomBytes(24).toString("hex")}`);
+  let content = "";
+  if (fs.existsSync(envPath)) {
+    content = fs.readFileSync(envPath, "utf8");
+  }
+  const line = `${envVarName}=${secret}\n`;
+  if (!content) {
+    fs.writeFileSync(envPath, `# Added by nodivance / devivance\n${line}`, { encoding: "utf8", mode: 0o600 });
+  } else {
+    const prefix = content.endsWith("\n") ? "" : "\n";
+    fs.appendFileSync(envPath, `${prefix}${line}`, "utf8");
+  }
+  env[envVarName] = secret;
+  return { secret, envPath, created: true };
+}
 
 /**
  * Resolves `${VAR}`, `${VAR:-fallback}`, and `env:VAR` references recursively in config values.

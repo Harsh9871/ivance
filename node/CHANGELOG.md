@@ -4,6 +4,12 @@ All notable changes to **NodeWatch** are documented in this file.
 
 The format follows [Semantic Versioning](https://semver.org/).
 
+## [5.0.0] - 2026-12-11
+
+### Added
+- **Standalone Chrome Extension (`devivance/`) & Trace Correlation ([router.ts](src/api/router.ts), [auth.ts](src/api/auth.ts))**: Added `X-Ivance-Trace-Id` and `X-Ivance-Runtime` response headers across Express, Fastify, Hono, Koa, NestJS, and `node:http` adapters alongside `GET /api/devtools/handshake` and `GET /api/traces/:traceId` to link Chrome Inspect Element and Network requests directly to backend telemetry, SQL queries, logs, and stack traces.
+- **Optional `.env` Secret & Auto-Config ([env.ts](src/config/env.ts), [validator.ts](src/config/validator.ts), [nodewatch-agent.ts](src/bin/nodewatch-agent.ts))**: Added zero-dependency `.env`/`.env.local` loading for `IVANCE_SECRET` (`X-Ivance-Secret` / `X-Ivance-Key`), opt-in `dashboard.devtools.autoGenerateSecret`, and `npx nodivance-agent init-secret` CLI generation.
+
 ## [4.5.0] - 2026-12-09
 
 ### Added

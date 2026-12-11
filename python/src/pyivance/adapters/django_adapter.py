@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 import uuid
 from typing import Any, Callable
@@ -8,6 +9,15 @@ from typing import Any, Callable
 from ..api.auth import is_authorized_request
 from ..collectors.security_collector import inspect_and_record_suspicious_request
 from ..core.context import TraceContext, run_with_trace_context
+
+_TRACE_ID_RE = re.compile(r"^[A-Za-z0-9._-]{8,128}$")
+
+
+def _resolve_trace_id(headers: dict[str, str]) -> str:
+    candidate = (headers.get("x-ivance-trace-id") or "").strip()
+    if candidate and _TRACE_ID_RE.match(candidate):
+        return candidate
+    return str(uuid.uuid4())
 
 
 class PyivanceDjangoMiddleware:
@@ -42,8 +52,13 @@ class PyivanceDjangoMiddleware:
 
         if engine and router and engine.config["dashboard"]["enabled"] and router.is_dashboard_path(path):
             if sse and method == "GET" and router.is_sse_path(path):
-                api_key_q = request.GET.get("apiKey") if hasattr(request, "GET") else None
-                ok, challenge = is_authorized_request(headers, api_key_q, engine.config["dashboard"].get("auth"))
+                api_key_q = (request.GET.get("apiKey") or request.GET.get("secret")) if hasattr(request, "GET") else None
+                ok, challenge = is_authorized_request(
+                    headers,
+                    api_key_q,
+                    engine.config["dashboard"].get("auth"),
+                    engine.config["dashboard"].get("devtools"),
+                )
                 if not ok:
                     resp = HttpResponse(json.dumps({"error": "Unauthorized"}), status=401, content_type="application/json")
                     if challenge:
@@ -67,13 +82,23 @@ class PyivanceDjangoMiddleware:
         if engine:
             inspect_and_record_suspicious_request(engine, raw_url, headers, ip)
 
-        trace_id = str(uuid.uuid4())
+        trace_id = _resolve_trace_id(headers)
         t0 = time.perf_counter()
         status_code = 200
+        emit_trace_headers = bool(engine and (engine.config["dashboard"].get("devtools") or {}).get("trace_headers", True))
         try:
             with run_with_trace_context(TraceContext(trace_id=trace_id, method=method, route=path)):
                 response = self.get_response(request)
                 status_code = int(getattr(response, "status_code", 200))
+                if emit_trace_headers:
+                    try:
+                        response["X-Ivance-Trace-Id"] = trace_id
+                        response["X-Ivance-Runtime"] = "pyivance"
+                        hdr_map = getattr(response, "headers", None)
+                        if hdr_map is None or "Access-Control-Expose-Headers" not in hdr_map:
+                            response["Access-Control-Expose-Headers"] = "X-Ivance-Trace-Id, X-Ivance-Runtime"
+                    except Exception:
+                        pass
                 return response
         except Exception as exc:
             status_code = 500

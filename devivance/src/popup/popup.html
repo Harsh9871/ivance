@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Devivance</title>
+  <link rel="stylesheet" href="../shared/styles.css" />
+  <style>
+    body { width: 356px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13px; }
+    .brand img { width: 20px; height: 20px; border-radius: 5px; }
+    .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+    .field label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+    .row { display: flex; gap: 6px; align-items: center; }
+    .status-box { font-size: 11px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: rgba(5,7,13,0.55); }
+    .hint { font-size: 10px; color: var(--dim); line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <div class="hdr">
+    <div class="brand">
+      <img src="../../icons/icon32.png" alt="Devivance" />
+      <span>Devivance</span>
+      <span class="pill accent">v5.0.0</span>
+    </div>
+    <span id="runtimePill" class="pill">Checking...</span>
+  </div>
+
+  <div class="card">
+    <div class="card-title">
+      <span>Backend Connection</span>
+      <button id="autoBtn" class="btn" type="button">Auto-Detect</button>
+    </div>
+
+    <div class="field">
+      <label for="baseUrlInput">Dashboard / API Base URL</label>
+      <input id="baseUrlInput" type="text" placeholder="http://127.0.0.1:3000/_nodewatch or /_pyivance" />
+    </div>
+
+    <div class="field">
+      <label for="secretInput">Optional Secret (IVANCE_SECRET in .env)</label>
+      <input id="secretInput" type="password" placeholder="Leave blank for open local dev" />
+    </div>
+
+    <div class="row">
+      <button id="saveBtn" class="btn primary" type="button" style="flex:1;">Save &amp; Connect</button>
+      <button id="openDashBtn" class="btn" type="button">Open UI</button>
+    </div>
+  </div>
+
+  <div id="statusBox" class="status-box">
+    Initializing Devivance connector...
+  </div>
+
+  <div class="hint">
+    Open Chrome DevTools (<span class="mono">F12</span> / Inspect Element) and check the
+    <strong>Devivance</strong> tab &amp; Elements sidebar pane.
+    Need a secret? Run <span class="mono">npx nodivance-agent init-secret</span> or <span class="mono">pyivance init-secret</span>.
+  </div>
+
+  <div class="footer-wm" style="border-radius: 8px; border: 1px solid var(--border);">
+    <span>powered by devivance</span>
+    <span>Raithatha Harsh</span>
+  </div>
+
+  <script type="module" src="./popup.js"></script>
+</body>
+</html>

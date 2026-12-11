@@ -61,7 +61,13 @@ export type {
 } from "./types/adapters.js";
 
 export { NodeWatchConfigError } from "./config/errors.js";
-export { redactConnectionString, sanitizeConfigForDisplay } from "./config/env.js";
+export {
+  ensureDotEnvSecret,
+  loadDotEnv,
+  redactConnectionString,
+  resolveSecretFromEnv,
+  sanitizeConfigForDisplay,
+} from "./config/env.js";
 export { discoverConfigFile, loadAndResolveConfig } from "./config/loader.js";
 export { parseDurationMs, validateAndResolveConfig } from "./config/validator.js";
 

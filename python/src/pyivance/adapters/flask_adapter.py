@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 import uuid
 from typing import Any, Callable, Iterable
@@ -9,6 +10,15 @@ from urllib.parse import parse_qs
 from ..api.auth import is_authorized_request
 from ..collectors.security_collector import inspect_and_record_suspicious_request
 from ..core.context import TraceContext, run_with_trace_context
+
+_TRACE_ID_RE = re.compile(r"^[A-Za-z0-9._-]{8,128}$")
+
+
+def _resolve_trace_id(headers: dict[str, str]) -> str:
+    candidate = (headers.get("x-ivance-trace-id") or "").strip()
+    if candidate and _TRACE_ID_RE.match(candidate):
+        return candidate
+    return str(uuid.uuid4())
 
 _STATUS_PHRASES = {
     200: "200 OK",
@@ -59,7 +69,12 @@ class PyivanceWSGIMiddleware:
         if engine and router and engine.config["dashboard"]["enabled"] and router.is_dashboard_path(path):
             if sse and method == "GET" and router.is_sse_path(path):
                 sp = {k: v[0] for k, v in parse_qs(qs).items() if v}
-                ok, challenge = is_authorized_request(headers, sp.get("apiKey"), engine.config["dashboard"].get("auth"))
+                ok, challenge = is_authorized_request(
+                    headers,
+                    sp.get("apiKey") or sp.get("secret"),
+                    engine.config["dashboard"].get("auth"),
+                    engine.config["dashboard"].get("devtools"),
+                )
                 if not ok:
                     hdrs = [("Content-Type", "application/json; charset=utf-8")]
                     if challenge:
@@ -95,15 +110,25 @@ class PyivanceWSGIMiddleware:
         if engine:
             inspect_and_record_suspicious_request(engine, raw_url, headers, client_ip)
 
-        trace_id = str(uuid.uuid4())
+        trace_id = _resolve_trace_id(headers)
         t0 = time.perf_counter()
         status_holder = {"status": 200}
+        emit_trace_headers = bool(engine and (engine.config["dashboard"].get("devtools") or {}).get("trace_headers", True))
 
         def wrapped_start_response(status_str: str, resp_headers: list[tuple[str, str]], exc_info: Any = None) -> Any:
             try:
                 status_holder["status"] = int(str(status_str).split(" ", 1)[0])
             except Exception:
                 pass
+            if emit_trace_headers:
+                resp_headers = list(resp_headers)
+                existing_names = {k.lower() for k, _ in resp_headers}
+                if "x-ivance-trace-id" not in existing_names:
+                    resp_headers.append(("X-Ivance-Trace-Id", trace_id))
+                if "x-ivance-runtime" not in existing_names:
+                    resp_headers.append(("X-Ivance-Runtime", "pyivance"))
+                if "access-control-expose-headers" not in existing_names:
+                    resp_headers.append(("Access-Control-Expose-Headers", "X-Ivance-Trace-Id, X-Ivance-Runtime"))
             return start_response(status_str, resp_headers, exc_info)
 
         try:
