@@ -109,10 +109,18 @@ test("devivance client discovers and authenticates against live Nodivance server
 });
 
 test("devivance client discovers and correlates traces against live Pyivance WSGI HTTP server", async (t) => {
-  const pyBin = path.resolve(ROOT, "..", "python", ".venv", "bin", "python");
-  if (!fs.existsSync(pyBin)) {
-    t.skip("python/.venv not present");
-    return;
+  const venvPy = path.resolve(ROOT, "..", "python", ".venv", "bin", "python");
+  let pyBin = fs.existsSync(venvPy) ? venvPy : "python3";
+  if (!fs.existsSync(venvPy)) {
+    try {
+      execFileSync(pyBin, ["-c", "import pyivance"], {
+        env: { ...process.env, PYTHONPATH: path.resolve(ROOT, "..", "python", "src") },
+        stdio: "ignore",
+      });
+    } catch {
+      t.skip("python environment for pyivance not available");
+      return;
+    }
   }
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "devivance-py-e2e-"));

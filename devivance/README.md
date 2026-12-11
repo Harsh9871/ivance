@@ -10,12 +10,13 @@ Standalone **Chrome Manifest V3 DevTools Extension** connecting Chrome **Inspect
   - Open by default for local dev (`localhost` / `127.0.0.1`).
   - Set `IVANCE_SECRET=...` in your app's `.env` (or auto-generate via `npx nodivance-agent init-secret` / `pyivance init-secret` or `dashboard.devtools.autoGenerateSecret`) and paste it once in Devivance (`X-Ivance-Secret`).
 
-## Load Locally in Chrome
-1. Open `chrome://extensions` and enable **Developer mode**.
-2. Click **Load unpacked** and select this [`devivance/`](./) folder.
-3. Open your app + press `F12` → look for **Devivance** tab and **Elements → Devivance Trace**.
+## Install From GitHub Releases (Free / Recommended)
+1. Download `devivance-v5.0.0.zip` from [**GitHub Releases**](https://github.com/Harsh9871/ivance/releases/latest) and unzip it.
+2. Open `chrome://extensions` in Chrome and enable **Developer mode**.
+3. Click **Load unpacked** and select the unzipped folder (or [`devivance/`](./) if running from source).
+4. Open your app + press `F12` → look for the **Devivance** tab and **Elements → Devivance Trace**.
 
-## Build Chrome Web Store ZIP
+## Build Release ZIP Locally
 ```bash
 npm run test
 npm run pack

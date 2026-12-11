@@ -1,4 +1,4 @@
-name: Publish Packages
+name: Publish & Release
 
 on:
   push:
@@ -6,7 +6,69 @@ on:
       - "v*"
 
 jobs:
+  github-release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.x"
+          cache: npm
+          cache-dependency-path: node/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build and verify Nodivance
+        working-directory: node
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
+      - name: Build and verify Pyivance
+        working-directory: python
+        run: |
+          pip install -e ".[dev]" build twine
+          python -m unittest discover -s tests -p "test_*.py" -v
+          python -m build
+          twine check dist/*
+
+      - name: Test and package Devivance Chrome Extension
+        working-directory: devivance
+        run: |
+          npm test
+          npm run pack
+
+      - name: Create or update GitHub Release with Devivance ZIP
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cat <<EOF > /tmp/release-notes.md
+          ## Ivance ${TAG} (Nodivance + Pyivance + Devivance)
+
+          ### Chrome Extension Install (Devivance via GitHub Release)
+          1. Download \`devivance-${TAG}.zip\` from **Assets** below and unzip it.
+          2. Open \`chrome://extensions\` in Chrome and enable **Developer mode**.
+          3. Click **Load unpacked** and select the unzipped \`devivance\` folder.
+          4. Open your Nodivance (\`/_nodewatch\`) or Pyivance (\`/_pyivance\`) app, press \`F12\`, and inspect via the **Devivance** tab or **Elements -> Devivance Trace**.
+          EOF
+          sed -i 's/^          //' /tmp/release-notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" devivance/dist/devivance-*.zip python/dist/pyivance-* --clobber
+            gh release edit "$TAG" --notes-file /tmp/release-notes.md
+          else
+            gh release create "$TAG" devivance/dist/devivance-*.zip python/dist/pyivance-* \
+              --title "Ivance ${TAG}" \
+              --notes-file /tmp/release-notes.md
+          fi
+
   publish-npm:
+    if: ${{ vars.ENABLE_NPM_CI == 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:
