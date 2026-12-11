@@ -8,7 +8,7 @@ Lightweight, self-contained application monitoring & observability platform with
 | :--- | :--- | :--- | :--- | :---: |
 | **Node.js / TypeScript** | [`nodivance`](node/README.md) | `npm install nodivance` | [`node/`](node/) | `5.0.0` |
 | **Python 3.10+** | [`pyivance`](python/README.md) | `pip install pyivance` | [`python/`](python/) | `5.0.0` |
-| **Chrome Extension (MV3)** | [`devivance`](devivance/README.md) | Chrome Load Unpacked / `.zip` | [`devivance/`](devivance/) | `5.0.0` |
+| **Chrome Extension (MV3)** | [`devivance`](devivance/README.md) | [GitHub Releases `.zip`](https://github.com/Harsh9871/ivance/releases/latest) / Load Unpacked | [`devivance/`](devivance/) | `5.0.0` |
 
 ## Architecture Highlights
 - **Shared Port & Configurable Route**: Mounts inline on your existing app port (Express/Fastify/Hono/Koa/NestJS in Node; **FastAPI, Flask, Django** in Python via `config.pyivance.py`).
