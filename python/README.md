@@ -2,7 +2,7 @@
 
 Lightweight Python observability, real-time SSE telemetry, and Glassmorphism Bento Grid dashboard sharing your **FastAPI**, **Flask**, or **Django** server port.
 
-> Companion runtime to [`nodivance`](https://github.com/Harsh9871/ivance) (`v4.5.0`).
+> Companion runtime to [`nodivance`](https://github.com/Harsh9871/ivance) and standalone Chrome DevTools extension [`devivance`](../devivance/README.md) (`v5.0.0`).
 
 ## Installation
 

@@ -6,6 +6,7 @@ import {
   extractClientIp,
   isDashboardPath,
   isSseStreamPath,
+  resolveRequestTraceId,
   shouldExcludePath,
 } from "./base.js";
 
@@ -78,7 +79,7 @@ export function createHonoMiddleware(accessor: EngineAccessor, options: AdapterO
     }
 
     const startNs = process.hrtime.bigint();
-    const traceId = crypto.randomUUID();
+    const traceId = resolveRequestTraceId(rawHeaders);
     let capturedStatus: number | undefined;
 
     try {
@@ -86,6 +87,19 @@ export function createHonoMiddleware(accessor: EngineAccessor, options: AdapterO
         { traceId, method: c.req.method, route: c.req.routePath || pathname },
         () => next()
       );
+      if (engine.config.dashboard.devtools.traceHeaders && c.res && c.res.headers) {
+        try {
+          c.res.headers.set("X-Ivance-Trace-Id", traceId);
+          c.res.headers.set("X-Ivance-Runtime", "nodivance");
+          const existingExpose = c.res.headers.get("access-control-expose-headers") || "";
+          const exposeSet = new Set(existingExpose.split(",").map((s) => s.trim()).filter(Boolean));
+          exposeSet.add("X-Ivance-Trace-Id");
+          exposeSet.add("X-Ivance-Runtime");
+          c.res.headers.set("Access-Control-Expose-Headers", Array.from(exposeSet).join(", "));
+        } catch {
+          // Immutable response headers (e.g. redirect)
+        }
+      }
       if (c.error) {
         engine.captureError(c.error, {
           framework: "hono",

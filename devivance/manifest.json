@@ -1,0 +1,40 @@
+{
+  "manifest_version": 3,
+  "name": "Devivance — Nodivance & Pyivance DevTools",
+  "short_name": "Devivance",
+  "version": "5.0.0",
+  "description": "Connect Chrome Inspect Element & Network directly to Nodivance (Node.js) and Pyivance (Python) backend telemetry.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Devivance Telemetry Connector",
+    "default_popup": "src/popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png"
+    }
+  },
+  "devtools_page": "src/devtools/devtools.html",
+  "background": {
+    "service_worker": "src/background/service_worker.js",
+    "type": "module"
+  },
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting"
+  ],
+  "host_permissions": [
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ]
+}

@@ -206,6 +206,92 @@ class TestFrameworksAndSse(unittest.TestCase):
             else:
                 sys.modules["django.http"] = prev_http
 
+    def test_devtools_handshake_trace_lookup_and_optional_dotenv_secret(self) -> None:
+        import os
+
+        prev_env = os.environ.pop("IVANCE_SECRET", None)
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                Path(tmp, ".env").write_text('IVANCE_SECRET="py-dev-secret-55"\n', encoding="utf-8")
+                client = PyivanceClient().init({"cwd": tmp, "app": {"name": "py-devtools-app"}})
+
+                def sample_wsgi(environ, start_response):
+                    client.info("py trace log line")
+                    client.track_query("pg_main", "SELECT id FROM invoices WHERE id = 9", 9.4)
+                    start_response("200 OK", [("Content-Type", "application/json")])
+                    return [b'{"ok":true}']
+
+                wrapped = PyivanceWSGIMiddleware(sample_wsgi, client=client)
+                try:
+                    captured: dict[str, object] = {}
+
+                    def start_resp(status, headers, _exc=None):
+                        captured["status"] = status
+                        captured["headers"] = {k.lower(): v for k, v in headers}
+
+                    # Unauthenticated handshake reports authRequired=True, authenticated=False
+                    hs_raw = b"".join(wrapped({"PATH_INFO": "/_pyivance/api/devtools/handshake", "REQUEST_METHOD": "GET", "QUERY_STRING": ""}, start_resp))
+                    hs = json.loads(hs_raw.decode("utf-8"))
+                    self.assertEqual(hs["runtime"], "pyivance")
+                    self.assertEqual(hs["authRequired"], True)
+                    self.assertEqual(hs["authenticated"], False)
+
+                    # Protected API rejects missing secret
+                    unauth_raw = b"".join(wrapped({"PATH_INFO": "/_pyivance/api/overview", "REQUEST_METHOD": "GET", "QUERY_STRING": ""}, start_resp))
+                    self.assertTrue(str(captured["status"]).startswith("401"))
+                    self.assertIn("Unauthorized", unauth_raw.decode("utf-8"))
+
+                    # Request returns X-Ivance-Trace-Id + X-Ivance-Runtime
+                    b"".join(wrapped({"PATH_INFO": "/invoices", "REQUEST_METHOD": "GET", "QUERY_STRING": ""}, start_resp))
+                    hdrs = captured["headers"]
+                    assert isinstance(hdrs, dict)
+                    trace_id = hdrs.get("x-ivance-trace-id")
+                    self.assertTrue(trace_id and len(trace_id) >= 8)
+                    self.assertEqual(hdrs.get("x-ivance-runtime"), "pyivance")
+                    client.flush()
+
+                    # Authenticated trace lookup via X-Ivance-Secret
+                    trace_raw = b"".join(
+                        wrapped(
+                            {
+                                "PATH_INFO": f"/_pyivance/api/traces/{trace_id}",
+                                "REQUEST_METHOD": "GET",
+                                "QUERY_STRING": "",
+                                "HTTP_X_IVANCE_SECRET": "py-dev-secret-55",
+                            },
+                            start_resp,
+                        )
+                    )
+                    self.assertTrue(str(captured["status"]).startswith("200"))
+                    trace_data = json.loads(trace_raw.decode("utf-8"))
+                    self.assertEqual(trace_data["traceId"], trace_id)
+                    self.assertEqual(trace_data["runtime"], "pyivance")
+                    self.assertEqual(trace_data["request"]["path"], "/invoices")
+                    self.assertTrue(any(l["message"] == "py trace log line" for l in trace_data["logs"]))
+                    self.assertTrue(any(q["connectionName"] == "pg_main" for q in trace_data["dbQueries"]))
+                finally:
+                    client.shutdown()
+
+            # Opt-in auto_generate_secret writes .env when secret is absent
+            os.environ.pop("IVANCE_SECRET", None)
+            with tempfile.TemporaryDirectory() as tmp2:
+                client2 = PyivanceClient().init(
+                    {
+                        "cwd": tmp2,
+                        "app": {"name": "auto-secret-py"},
+                        "dashboard": {"devtools": {"auto_generate_secret": True}},
+                    }
+                )
+                try:
+                    env_text = Path(tmp2, ".env").read_text(encoding="utf-8")
+                    self.assertIn("IVANCE_SECRET=iv_", env_text)
+                finally:
+                    client2.shutdown()
+        finally:
+            os.environ.pop("IVANCE_SECRET", None)
+            if prev_env is not None:
+                os.environ["IVANCE_SECRET"] = prev_env
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import json
 from typing import Any
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from ..config.loader import sanitize_config_for_display
 from ..dashboard.renderer import render_dashboard_html
 from .auth import is_authorized_request
+
+_CORS_ALLOW_HEADERS = "Content-Type, Authorization, X-Pyivance-Key, X-NodeWatch-Key, X-Ivance-Key, X-Ivance-Secret, X-Ivance-Trace-Id"
+_PYIVANCE_VERSION = "5.0.0"
 
 
 def _parse_int(val: str | None) -> int | None:
@@ -23,8 +26,9 @@ def _json_res(status: int, data: Any, extra_headers: dict[str, str] | None = Non
         "content-type": "application/json; charset=utf-8",
         "cache-control": "no-store",
         "access-control-allow-origin": "*",
-        "access-control-allow-headers": "Content-Type, Authorization, X-Pyivance-Key, X-NodeWatch-Key",
+        "access-control-allow-headers": _CORS_ALLOW_HEADERS,
         "access-control-allow-methods": "GET, POST, OPTIONS",
+        "access-control-expose-headers": "X-Ivance-Trace-Id, X-Ivance-Runtime",
     }
     if extra_headers:
         headers.update(extra_headers)
@@ -55,8 +59,9 @@ class DashboardRouter:
         if method.upper() == "OPTIONS":
             return 204, {
                 "access-control-allow-origin": "*",
-                "access-control-allow-headers": "Content-Type, Authorization, X-Pyivance-Key, X-NodeWatch-Key",
+                "access-control-allow-headers": _CORS_ALLOW_HEADERS,
                 "access-control-allow-methods": "GET, POST, OPTIONS",
+                "access-control-expose-headers": "X-Ivance-Trace-Id, X-Ivance-Runtime",
             }, b""
 
         parsed = urlsplit(raw_url)
@@ -80,7 +85,34 @@ class DashboardRouter:
         if not rel.startswith("/api"):
             return _json_res(404, {"error": "Not found"})
 
-        ok, challenge = is_authorized_request(headers, sp.get("apiKey"), dash.get("auth"))
+        secret_param = sp.get("apiKey") or sp.get("secret")
+        auth_cfg = dash.get("auth")
+        dt_cfg = dash.get("devtools") or {}
+
+        if rel == "/api/devtools/handshake":
+            hs_ok, _ = is_authorized_request(headers, secret_param, auth_cfg, dt_cfg)
+            auth_required = bool(
+                (auth_cfg and (auth_cfg.get("api_key") or auth_cfg.get("apiKey") or (auth_cfg.get("username") and auth_cfg.get("password"))))
+                or dt_cfg.get("secret")
+            )
+            return _json_res(
+                200,
+                {
+                    "ok": True,
+                    "runtime": "pyivance",
+                    "version": _PYIVANCE_VERSION,
+                    "appName": self.engine.config["app"]["name"],
+                    "environment": self.engine.config["app"]["environment"],
+                    "projectId": self.engine.config["app"]["project_id"],
+                    "basePath": bp,
+                    "authRequired": auth_required,
+                    "secretEnvVar": "IVANCE_SECRET",
+                    "traceHeaders": bool(dt_cfg.get("trace_headers", True)),
+                    "authenticated": hs_ok,
+                },
+            )
+
+        ok, challenge = is_authorized_request(headers, secret_param, auth_cfg, dt_cfg)
         if not ok:
             return _json_res(401, {"error": "Unauthorized"}, {"www-authenticate": 'Basic realm="Pyivance API"'} if challenge else None)
 
@@ -211,6 +243,43 @@ class DashboardRouter:
 
         if api_path == "/jobs":
             return _json_res(200, st.query_jobs(project_id=project_id, from_ts=from_ts, to_ts=to_ts, status=sp.get("status"), limit=limit))
+
+        if api_path == "/traces" or api_path.startswith("/traces/"):
+            trace_id = (unquote(api_path[len("/traces/"):]) if api_path.startswith("/traces/") else (sp.get("traceId") or "")).strip()
+            if not trace_id:
+                return _json_res(400, {"error": "Missing traceId"})
+            req_res = st.query_requests(project_id=project_id, trace_id=trace_id, limit=20)
+            log_res = st.query_logs(project_id=project_id, trace_id=trace_id, limit=200)
+            err_events = st.query_error_events_by_trace_id(trace_id, project_id)
+            db_queries = [
+                {
+                    "id": l["id"],
+                    "timestamp": l["timestamp"],
+                    "level": l["level"],
+                    "connectionName": (l.get("meta") or {}).get("connectionName", ""),
+                    "fingerprint": (l.get("meta") or {}).get("fingerprint", l["message"]),
+                    "durationMs": (l.get("meta") or {}).get("durationMs", 0),
+                    "slow": bool((l.get("meta") or {}).get("slow", False)),
+                    "ok": (l.get("meta") or {}).get("ok", True) is not False,
+                    "error": (l.get("meta") or {}).get("error") if isinstance((l.get("meta") or {}).get("error"), str) else None,
+                    "traceId": l.get("traceId"),
+                }
+                for l in log_res["items"]
+                if (l.get("meta") or {}).get("kind") == "db_query"
+            ]
+            app_logs = [l for l in log_res["items"] if (l.get("meta") or {}).get("kind") != "db_query"]
+            return _json_res(
+                200,
+                {
+                    "traceId": trace_id,
+                    "runtime": "pyivance",
+                    "request": req_res["items"][0] if req_res["items"] else None,
+                    "requests": req_res["items"],
+                    "logs": app_logs,
+                    "dbQueries": db_queries,
+                    "errors": err_events,
+                },
+            )
 
         if api_path == "/analytics":
             steps_raw = sp.get("steps", "")

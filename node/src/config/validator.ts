@@ -9,6 +9,7 @@ import type {
   ResolvedNodeWatchConfig,
   StorageType,
 } from "../types/config.js";
+import { ensureDotEnvSecret, resolveSecretFromEnv } from "./env.js";
 import { NodeWatchConfigError } from "./errors.js";
 
 const VALID_DASHBOARD_MODES: readonly DashboardMode[] = ["builtin", "api", "disabled"];
@@ -257,6 +258,27 @@ export function validateAndResolveConfig(
     );
   }
 
+  assertBoolean(raw.dashboard?.devtools?.traceHeaders, "dashboard.devtools.traceHeaders");
+  assertBoolean(raw.dashboard?.devtools?.autoGenerateSecret, "dashboard.devtools.autoGenerateSecret");
+  const autoGenerateSecret = raw.dashboard?.devtools?.autoGenerateSecret ?? false;
+  const traceHeaders = raw.dashboard?.devtools?.traceHeaders ?? true;
+  let envSecret = resolveSecretFromEnv(env);
+  let devtoolsSecret = raw.dashboard?.devtools?.secret?.trim() || envSecret;
+  const explicitApiKey = raw.dashboard?.auth?.apiKey?.trim() || undefined;
+  if (autoGenerateSecret && !explicitApiKey && !devtoolsSecret) {
+    const generated = ensureDotEnvSecret(cwd, { env });
+    envSecret = generated.secret;
+    devtoolsSecret = generated.secret;
+  }
+  const effectiveApiKey = explicitApiKey ?? devtoolsSecret;
+  const resolvedAuth =
+    raw.dashboard?.auth || effectiveApiKey
+      ? {
+          ...raw.dashboard?.auth,
+          apiKey: effectiveApiKey,
+        }
+      : undefined;
+
   return {
     cwd,
     configFilePath: options.configFilePath,
@@ -273,7 +295,12 @@ export function validateAndResolveConfig(
       basePath,
       port: raw.dashboard?.port,
       host: raw.dashboard?.host ?? "127.0.0.1",
-      auth: raw.dashboard?.auth,
+      auth: resolvedAuth,
+      devtools: {
+        traceHeaders,
+        autoGenerateSecret,
+        secret: devtoolsSecret ?? explicitApiKey,
+      },
     },
     database: resolvedDatabases,
     monitoring,
@@ -312,6 +339,9 @@ export function validateAndResolveConfig(
         "set-cookie",
         "x-api-key",
         "x-nodewatch-key",
+        "x-pyivance-key",
+        "x-ivance-key",
+        "x-ivance-secret",
       ],
       redactBodyFields: raw.security?.redactBodyFields ?? [
         "password",

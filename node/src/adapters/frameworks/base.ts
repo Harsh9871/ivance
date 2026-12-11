@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { SseStreamManager } from "../../api/sse.js";
 import type { NodeWatchEngine } from "../../core/engine.js";
@@ -76,6 +77,40 @@ export function readNodeRequestBody(req: IncomingMessage, maxBytes = 64 * 1024):
     });
     req.on("error", () => resolve(""));
   });
+}
+
+export function resolveRequestTraceId(headers: Record<string, string | string[] | undefined>): string {
+  const raw = headers["x-ivance-trace-id"];
+  const candidate = (Array.isArray(raw) ? raw[0] : raw)?.trim();
+  if (candidate && /^[A-Za-z0-9._-]{8,128}$/.test(candidate)) {
+    return candidate;
+  }
+  return crypto.randomUUID();
+}
+
+export function attachTraceHeadersToNodeRes(
+  engine: NodeWatchEngine,
+  res: ServerResponse,
+  traceId: string
+): void {
+  if (!engine.config.dashboard.devtools.traceHeaders || res.headersSent) return;
+  try {
+    res.setHeader("X-Ivance-Trace-Id", traceId);
+    res.setHeader("X-Ivance-Runtime", "nodivance");
+    const existing = res.getHeader("access-control-expose-headers");
+    const base = Array.isArray(existing) ? existing.join(", ") : existing ? String(existing) : "";
+    const parts = new Set(
+      base
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+    );
+    parts.add("X-Ivance-Trace-Id");
+    parts.add("X-Ivance-Runtime");
+    res.setHeader("Access-Control-Expose-Headers", Array.from(parts).join(", "));
+  } catch {
+    // Ignore header errors
+  }
 }
 
 export function writeNormalizedResponseToNodeRes(

@@ -164,3 +164,44 @@ test("throws clear NodeWatchConfigError on invalid config values", async () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("auto-loads optional IVANCE_SECRET from .env and supports opt-in autoGenerateSecret", async () => {
+  const dir = makeTempDir("nw-cfg-secret-");
+  try {
+    // 1) Optional by default: no .env secret leaves auth undefined
+    const noSecretCfg = await loadAndResolveConfig({ cwd: dir, app: { name: "open-app" } }, {});
+    assert.equal(noSecretCfg.dashboard.auth, undefined);
+    assert.equal(noSecretCfg.dashboard.devtools.traceHeaders, true);
+    assert.equal(noSecretCfg.dashboard.devtools.autoGenerateSecret, false);
+
+    // 2) Auto-reads IVANCE_SECRET from .env
+    fs.writeFileSync(path.join(dir, ".env"), '# local dev secret\nIVANCE_SECRET="dotenv-secret-42"\n');
+    const localEnv = {};
+    const dotEnvCfg = await loadAndResolveConfig({ cwd: dir, app: { name: "env-app" } }, localEnv);
+    assert.equal(dotEnvCfg.dashboard.auth?.apiKey, "dotenv-secret-42");
+    assert.equal(dotEnvCfg.dashboard.devtools.secret, "dotenv-secret-42");
+    assert.equal(localEnv.IVANCE_SECRET, "dotenv-secret-42");
+
+    // 3) Opt-in autoGenerateSecret writes IVANCE_SECRET into a fresh .env
+    const genDir = makeTempDir("nw-cfg-gensecret-");
+    try {
+      const genEnv = {};
+      const genCfg = await loadAndResolveConfig(
+        {
+          cwd: genDir,
+          app: { name: "auto-sec-app" },
+          dashboard: { devtools: { autoGenerateSecret: true } },
+        },
+        genEnv
+      );
+      assert.ok(genCfg.dashboard.auth?.apiKey?.startsWith("iv_"));
+      assert.equal(genCfg.dashboard.devtools.secret, genCfg.dashboard.auth?.apiKey);
+      const written = fs.readFileSync(path.join(genDir, ".env"), "utf8");
+      assert.ok(written.includes(`IVANCE_SECRET=${genCfg.dashboard.auth?.apiKey}`));
+    } finally {
+      fs.rmSync(genDir, { recursive: true, force: true });
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

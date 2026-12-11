@@ -19,6 +19,15 @@ export interface DashboardAuthConfig {
   password?: string;
 }
 
+export interface DashboardDevtoolsConfig {
+  /** Emit X-Ivance-Trace-Id & X-Ivance-Runtime response headers (default: true) */
+  traceHeaders?: boolean;
+  /** Auto-generate IVANCE_SECRET in .env if missing and no secret/apiKey is configured (default: false) */
+  autoGenerateSecret?: boolean;
+  /** Optional shared secret for Devivance Chrome extension (defaults to env.IVANCE_SECRET or auth.apiKey) */
+  secret?: string;
+}
+
 export interface DashboardConfig {
   enabled?: boolean;
   mode?: DashboardMode;
@@ -26,6 +35,7 @@ export interface DashboardConfig {
   port?: number;
   host?: string;
   auth?: DashboardAuthConfig;
+  devtools?: DashboardDevtoolsConfig;
 }
 
 export interface DatabaseMonitorConnectionConfig {
@@ -188,6 +198,11 @@ export interface ResolvedNodeWatchConfig {
     port?: number;
     host: string;
     auth?: DashboardAuthConfig;
+    devtools: {
+      traceHeaders: boolean;
+      autoGenerateSecret: boolean;
+      secret?: string;
+    };
   };
   database: Record<string, Required<Pick<DatabaseMonitorConnectionConfig, "type" | "pollIntervalMs" | "slowQueryThresholdMs" | "logQueries" | "enabled">> & DatabaseMonitorConnectionConfig>;
   monitoring: Required<MonitoringModulesConfig>;

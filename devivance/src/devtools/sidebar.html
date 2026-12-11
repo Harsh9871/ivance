@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Devivance Inspect Element Sidebar</title>
+  <link rel="stylesheet" href="../shared/styles.css" />
+  <style>
+    body { padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+    .kv { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; border-bottom: 1px solid rgba(148,163,184,0.08); }
+    .trace-item { padding: 7px 8px; border: 1px solid var(--border); border-radius: 8px; background: rgba(5,7,13,0.55); cursor: pointer; margin-bottom: 6px; }
+    .trace-item:hover { border-color: var(--accent); background: rgba(56,189,248,0.09); }
+    .trace-item.active { border-color: var(--accent); background: rgba(56,189,248,0.16); }
+    pre { margin: 4px 0 0; white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: 10px; color: #fca5a5; }
+  </style>
+</head>
+<body>
+  <div class="card" style="padding: 9px 10px;">
+    <div class="card-title" style="margin-bottom: 4px;">
+      <span>Devivance · Element Link</span>
+      <span id="connPill" class="pill">Init...</span>
+    </div>
+    <div id="elBox" class="muted">Select an element in Chrome Elements panel.</div>
+  </div>
+
+  <div class="card" style="padding: 9px 10px;">
+    <div class="card-title">
+      <span>Correlated Requests</span>
+      <button id="refreshBtn" class="btn" type="button" style="padding:3px 7px;">Refresh</button>
+    </div>
+    <div id="reqList" class="dim">Listening to Chrome network &amp; inspected element...</div>
+  </div>
+
+  <div id="traceDetailCard" class="card" style="padding: 9px 10px; display: none;">
+    <div class="card-title">
+      <span>Backend Trace Detail</span>
+      <span id="traceRuntime" class="pill accent">--</span>
+    </div>
+    <div id="traceDetailBody"></div>
+  </div>
+
+  <script type="module" src="./sidebar.js"></script>
+</body>
+</html>

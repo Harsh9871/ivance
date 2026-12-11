@@ -123,6 +123,79 @@ test("builtin mode mounts dashboard UI with watermark and authenticated APIs on 
   }
 });
 
+test("devivance trace headers, /api/devtools/handshake, /api/traces/:traceId, and .env IVANCE_SECRET work end-to-end", async () => {
+  const dir = makeTempDir("nw-devtools-trace-");
+  fs.writeFileSync(path.join(dir, ".env"), "IVANCE_SECRET=iv-test-secret-999\n");
+  const nw = NodeWatch.create();
+  try {
+    await nw.init({
+      cwd: dir,
+      captureProcessErrors: false,
+      app: { name: "trace-demo" },
+      dashboard: { basePath: "/_nodewatch" },
+    });
+
+    const app = expressPkg();
+    app.use(nw.express());
+    app.get("/checkout", (_req, res) => {
+      nw.info("starting checkout");
+      nw.trackQuery("pg_main", "SELECT id, total FROM orders WHERE id = 77", 14.5);
+      res.json({ ok: true });
+    });
+
+    const server = http.createServer(app);
+    const baseUrl = await listenHttp(server);
+    try {
+      // Handshake works without secret and reports authRequired: true
+      const hsUnauth = await fetch(`${baseUrl}/_nodewatch/api/devtools/handshake`);
+      assert.equal(hsUnauth.status, 200);
+      const hsUnauthJson = await hsUnauth.json();
+      assert.equal(hsUnauthJson.runtime, "nodivance");
+      assert.equal(hsUnauthJson.authRequired, true);
+      assert.equal(hsUnauthJson.authenticated, false);
+      assert.equal(hsUnauthJson.secretEnvVar, "IVANCE_SECRET");
+
+      // API rejects missing secret
+      const blocked = await fetch(`${baseUrl}/_nodewatch/api/traces/abc`);
+      assert.equal(blocked.status, 401);
+
+      // Handshake accepts X-Ivance-Secret header
+      const hsAuth = await fetch(`${baseUrl}/_nodewatch/api/devtools/handshake`, {
+        headers: { "X-Ivance-Secret": "iv-test-secret-999" },
+      });
+      const hsAuthJson = await hsAuth.json();
+      assert.equal(hsAuthJson.authenticated, true);
+
+      // Hit /checkout and inspect X-Ivance-Trace-Id header returned to Chrome/client
+      const checkoutRes = await fetch(`${baseUrl}/checkout`);
+      assert.equal(checkoutRes.status, 200);
+      const traceId = checkoutRes.headers.get("x-ivance-trace-id");
+      assert.ok(traceId && traceId.length >= 8);
+      assert.equal(checkoutRes.headers.get("x-ivance-runtime"), "nodivance");
+
+      await nw.flush();
+
+      // Lookup correlated request + app log + DB query via /api/traces/:traceId
+      const traceRes = await fetch(`${baseUrl}/_nodewatch/api/traces/${encodeURIComponent(traceId)}`, {
+        headers: { "X-Ivance-Secret": "iv-test-secret-999" },
+      });
+      assert.equal(traceRes.status, 200);
+      const trace = await traceRes.json();
+      assert.equal(trace.traceId, traceId);
+      assert.equal(trace.runtime, "nodivance");
+      assert.equal(trace.request?.path, "/checkout");
+      assert.ok(trace.logs.some((l) => l.message === "starting checkout"));
+      assert.ok(trace.dbQueries.some((q) => q.connectionName === "pg_main"));
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  } finally {
+    delete process.env.IVANCE_SECRET;
+    await nw.shutdown();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("api mode serves standalone REST API with Bearer auth and disables HTML UI", async () => {
   const dir = makeTempDir("nw-dash-api-");
   const nw = NodeWatch.create();
