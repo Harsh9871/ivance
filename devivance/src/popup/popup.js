@@ -56,19 +56,26 @@ async function ensureOriginPermission(baseUrl) {
   }
 }
 
+let userInteracted = false;
+
 async function init() {
   const settings = await loadSettings();
-  baseUrlInput.value = settings.baseUrl || "";
-  secretInput.value = settings.secret || "";
+  if (!userInteracted) {
+    baseUrlInput.value = settings.baseUrl || "";
+    secretInput.value = settings.secret || "";
+  }
 
   if (settings.baseUrl) {
     const hs = await probeHandshake(settings.baseUrl, settings.secret);
-    renderHandshake(hs, settings.baseUrl);
+    if (!userInteracted) {
+      renderHandshake(hs, settings.baseUrl);
+    }
     if (hs) return;
   }
 
   const pageUrl = await getActiveTabUrl();
   const discovered = await autoDiscoverBackend(pageUrl, settings.secret, settings.baseUrl);
+  if (userInteracted) return;
   if (discovered) {
     baseUrlInput.value = discovered.baseUrl;
     await saveSettings({ baseUrl: discovered.baseUrl });
@@ -76,7 +83,11 @@ async function init() {
   renderHandshake(discovered, baseUrlInput.value);
 }
 
+baseUrlInput.addEventListener("input", () => { userInteracted = true; });
+secretInput.addEventListener("input", () => { userInteracted = true; });
+
 autoBtn.addEventListener("click", async () => {
+  userInteracted = true;
   autoBtn.disabled = true;
   runtimePill.className = "pill";
   runtimePill.textContent = "Scanning...";
@@ -94,6 +105,7 @@ autoBtn.addEventListener("click", async () => {
 });
 
 saveBtn.addEventListener("click", async () => {
+  userInteracted = true;
   const baseUrl = normalizeBaseUrl(baseUrlInput.value);
   const secret = secretInput.value.trim();
   if (!baseUrl) {
