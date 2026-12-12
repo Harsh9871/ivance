@@ -317,11 +317,21 @@ export class SqliteStorageAdapter implements StorageAdapter {
 
       if (batch.dbSlowQueries.length > 0) {
         const stmt = db.prepare(
-          `INSERT INTO nw_db_slow_queries (id, project_id, connection_name, timestamp, fingerprint, duration_ms)
-           VALUES (?, ?, ?, ?, ?, ?)`
+          `INSERT INTO nw_db_slow_queries (id, project_id, connection_name, timestamp, fingerprint, duration_ms, route, method, trace_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
         );
         for (const q of batch.dbSlowQueries) {
-          stmt.run(q.id, q.projectId, q.connectionName, q.timestamp, q.fingerprint, q.durationMs);
+          stmt.run(
+            q.id,
+            q.projectId,
+            q.connectionName,
+            q.timestamp,
+            q.fingerprint,
+            q.durationMs,
+            q.route ?? null,
+            q.method ?? null,
+            q.traceId ?? null
+          );
         }
       }
 
@@ -677,6 +687,10 @@ export class SqliteStorageAdapter implements StorageAdapter {
       conditions.push("connection_name = ?");
       params.push(filter.connectionName);
     }
+    if (filter.traceId) {
+      conditions.push("trace_id = ?");
+      params.push(filter.traceId);
+    }
     const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
     const rows = db
       .prepare(
@@ -714,10 +728,14 @@ export class SqliteStorageAdapter implements StorageAdapter {
       conditions.push("connection_name = ?");
       params.push(filter.connectionName);
     }
+    if (filter.traceId) {
+      conditions.push("trace_id = ?");
+      params.push(filter.traceId);
+    }
     const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
     const rows = db
       .prepare(
-        `SELECT id, project_id, connection_name, timestamp, fingerprint, duration_ms
+        `SELECT id, project_id, connection_name, timestamp, fingerprint, duration_ms, route, method, trace_id
          FROM nw_db_slow_queries ${whereSql} ORDER BY timestamp DESC LIMIT ?`
       )
       .all(...params, limit);
@@ -729,6 +747,9 @@ export class SqliteStorageAdapter implements StorageAdapter {
       timestamp: Number(r.timestamp),
       fingerprint: String(r.fingerprint),
       durationMs: Number(r.duration_ms),
+      route: r.route ? String(r.route) : undefined,
+      method: r.method ? String(r.method) : undefined,
+      traceId: r.trace_id ? String(r.trace_id) : undefined,
     }));
   }
 

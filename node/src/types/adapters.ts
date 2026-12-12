@@ -121,6 +121,7 @@ export interface ErrorQuery extends PaginationFilter {
 
 export interface DbStatsQuery extends PaginationFilter {
   connectionName?: string;
+  traceId?: string;
 }
 
 export interface SystemMetricsQuery extends PaginationFilter {

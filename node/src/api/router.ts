@@ -17,7 +17,7 @@ import { isAuthorizedRequest } from "./auth.js";
 
 const CORS_ALLOW_HEADERS =
   "Content-Type, Authorization, X-NodeWatch-Key, X-Pyivance-Key, X-Ivance-Key, X-Ivance-Secret, X-Ivance-Trace-Id";
-const NODIVANCE_VERSION = "5.0.0";
+const NODIVANCE_VERSION = "5.0.1";
 
 function jsonResponse(
   status: number,
@@ -260,14 +260,15 @@ export function createDashboardRouter(
         if (!traceId) {
           return jsonResponse(400, { error: "Missing traceId" });
         }
-        const [reqRes, logRes, errorEvents] = await Promise.all([
+        const [reqRes, logRes, slowRes, errorEvents] = await Promise.all([
           engine.storage.queryRequests({ projectId, traceId, limit: 20 }),
           engine.storage.queryLogs({ projectId, traceId, limit: 200 }),
+          engine.storage.queryDbSlowQueries({ projectId, traceId, limit: 100 }),
           engine.storage.queryErrorEventsByTraceId
             ? engine.storage.queryErrorEventsByTraceId(traceId, projectId)
             : Promise.resolve([]),
         ]);
-        const dbQueries = logRes.items
+        const loggedQueries = logRes.items
           .filter((l) => l.meta?.kind === "db_query")
           .map((l) => ({
             id: l.id,
@@ -279,8 +280,26 @@ export function createDashboardRouter(
             slow: Boolean(l.meta?.slow),
             ok: l.meta?.ok !== false,
             error: typeof l.meta?.error === "string" ? l.meta.error : undefined,
+            route: typeof l.meta?.route === "string" ? l.meta.route : undefined,
+            method: typeof l.meta?.method === "string" ? l.meta.method : undefined,
             traceId: l.traceId,
           }));
+        const dbQueries =
+          loggedQueries.length > 0
+            ? loggedQueries
+            : slowRes.map((sq) => ({
+                id: sq.id,
+                timestamp: sq.timestamp,
+                level: "warn" as const,
+                connectionName: sq.connectionName,
+                fingerprint: sq.fingerprint,
+                durationMs: sq.durationMs,
+                slow: true,
+                ok: true,
+                route: sq.route,
+                method: sq.method,
+                traceId: sq.traceId,
+              }));
         const appLogs = logRes.items.filter((l) => l.meta?.kind !== "db_query");
         return jsonResponse(200, {
           traceId,

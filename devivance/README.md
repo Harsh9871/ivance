@@ -1,4 +1,4 @@
-# Devivance (`v5.0.0`)
+# Devivance (`v5.0.1`)
 
 Standalone **Chrome Manifest V3 DevTools Extension** connecting Chrome **Inspect Element** and **Network** directly to **`nodivance`** (Node.js) and **`pyivance`** (Python) backends.
 
@@ -11,7 +11,7 @@ Standalone **Chrome Manifest V3 DevTools Extension** connecting Chrome **Inspect
   - Set `IVANCE_SECRET=...` in your app's `.env` (or auto-generate via `npx nodivance-agent init-secret` / `pyivance init-secret` or `dashboard.devtools.autoGenerateSecret`) and paste it once in Devivance (`X-Ivance-Secret`).
 
 ## Install From GitHub Releases (Free / Recommended)
-1. Download `devivance-v5.0.0.zip` from [**GitHub Releases**](https://github.com/Harsh9871/ivance/releases/latest) and unzip it.
+1. Download `devivance-v5.0.1.zip` from [**GitHub Releases**](https://github.com/Harsh9871/ivance/releases/latest) and unzip it.
 2. Open `chrome://extensions` in Chrome and enable **Developer mode**.
 3. Click **Load unpacked** and select the unzipped folder (or [`devivance/`](./) if running from source).
 4. Open your app + press `F12` → look for the **Devivance** tab and **Elements → Devivance Trace**.
@@ -21,7 +21,7 @@ Standalone **Chrome Manifest V3 DevTools Extension** connecting Chrome **Inspect
 npm run test
 npm run pack
 ```
-Outputs `devivance/dist/devivance-v5.0.0.zip`.
+Outputs `devivance/dist/devivance-v5.0.1.zip`.
 
 ---
 *powered by devivance - Raithatha Harsh*

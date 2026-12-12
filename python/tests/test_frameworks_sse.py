@@ -292,6 +292,72 @@ class TestFrameworksAndSse(unittest.TestCase):
             if prev_env is not None:
                 os.environ["IVANCE_SECRET"] = prev_env
 
+    def test_slow_query_route_trace_attribution_and_sqlite_migration(self) -> None:
+        import sqlite3
+        from pyivance.core.context import TraceContext, run_with_trace_context
+        from pyivance.storage.sqlite_adapter import SqliteStorageAdapter
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = Path(tmp, "legacy.db")
+            # Simulate an existing pre-5.0.1 SQLite schema without route/method/trace_id
+            conn = sqlite3.connect(str(db_path))
+            conn.execute(
+                """
+                CREATE TABLE nw_db_slow_queries (
+                    id TEXT PRIMARY KEY,
+                    project_id TEXT NOT NULL,
+                    connection_name TEXT NOT NULL,
+                    timestamp INTEGER NOT NULL,
+                    fingerprint TEXT NOT NULL,
+                    duration_ms REAL NOT NULL
+                )
+                """
+            )
+            conn.commit()
+            conn.close()
+
+            client = PyivanceClient().init(
+                {
+                    "cwd": tmp,
+                    "storage": {"path": str(db_path)},
+                    "database": {"slow_query_ms": 50, "log_queries": False},
+                }
+            )
+            try:
+                assert isinstance(client._engine.storage, SqliteStorageAdapter)
+                with run_with_trace_context(
+                    TraceContext(
+                        trace_id="tr-py-slow-1",
+                        method="POST",
+                        route="/checkout/:id",
+                    )
+                ):
+                    client._engine.record_db_slow_query(
+                        "pg_checkout",
+                        "UPDATE invoices SET paid = 1 WHERE id = $1",
+                        145.5,
+                    )
+
+                client.flush()
+                slow_rows = client._engine.storage.query_db_slow_queries(trace_id="tr-py-slow-1")
+                self.assertEqual(len(slow_rows), 1)
+                self.assertEqual(slow_rows[0]["route"], "/checkout/:id")
+                self.assertEqual(slow_rows[0]["method"], "POST")
+                self.assertEqual(slow_rows[0]["traceId"], "tr-py-slow-1")
+
+                # Verify /api/traces/:trace_id falls back to slow queries when log_queries is False
+                status, _headers, raw_body = client._router.handle(
+                    "GET", "/_pyivance/api/traces/tr-py-slow-1", {}
+                )
+                self.assertEqual(status, 200)
+                trace_payload = json.loads(raw_body.decode("utf-8"))
+                self.assertEqual(trace_payload["traceId"], "tr-py-slow-1")
+                self.assertEqual(len(trace_payload["dbQueries"]), 1)
+                self.assertEqual(trace_payload["dbQueries"][0]["route"], "/checkout/:id")
+                self.assertEqual(trace_payload["dbQueries"][0]["method"], "POST")
+            finally:
+                client.shutdown()
+
 
 if __name__ == "__main__":
     unittest.main()

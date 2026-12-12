@@ -18,10 +18,10 @@ import {
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 
-test("manifest.json is valid MV3 v5.0.0 and all referenced assets exist", () => {
+test("manifest.json is valid MV3 v5.0.1 and all referenced assets exist", () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "manifest.json"), "utf8"));
   assert.equal(manifest.manifest_version, 3);
-  assert.equal(manifest.version, "5.0.0");
+  assert.equal(manifest.version, "5.0.1");
 
   for (const iconPath of Object.values(manifest.icons)) {
     assert.ok(fs.existsSync(path.join(ROOT, iconPath)), `Missing icon: ${iconPath}`);

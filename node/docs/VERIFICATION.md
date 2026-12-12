@@ -2,6 +2,102 @@
 
 Automated test, typecheck, and benchmark verification records generated via `npm run test:report`.
 
+## Release Verification — v5.0.1 (2026-12-12)
+
+- **Branch / Commit**: `feat/slow-query-route-nestjs` @ `09e702f`
+- **Node.js**: `v24.22.1` (linux x64)
+- **Typecheck (`tsc --noEmit`)**: PASS
+- **Test Summary**: **48/48 passed**, 0 failed, 0 skipped (7306 ms)
+
+| Test Suite | Passed | Failed | Skipped | Duration |
+| :--- | :---: | :---: | :---: | ---: |
+| `test/integration/api-dashboard.test.mjs` | 4 | 0 | 0 | 134.1 ms |
+| `test/integration/frameworks.test.mjs` | 4 | 0 | 0 | 215.6 ms |
+| `test/integration/npm-pack.test.mjs` | 1 | 0 | 0 | 1402.2 ms |
+| `test/integration/sse-stream.test.mjs` | 2 | 0 | 0 | 69.2 ms |
+| `test/integration/v2-infrastructure.test.mjs` | 1 | 0 | 0 | 68.9 ms |
+| `test/integration/v3-analytics-dashboard.test.mjs` | 1 | 0 | 0 | 76.3 ms |
+| `test/integration/v4-ecosystem.test.mjs` | 1 | 0 | 0 | 63.7 ms |
+| `test/unit/config.test.mjs` | 6 | 0 | 0 | 57.0 ms |
+| `test/unit/core-storage.test.mjs` | 5 | 0 | 0 | 26.7 ms |
+| `test/unit/db-monitors.test.mjs` | 6 | 0 | 0 | 68.2 ms |
+| `test/unit/jobs-alerts.test.mjs` | 3 | 0 | 0 | 58.7 ms |
+| `test/unit/system-agent.test.mjs` | 3 | 0 | 0 | 27.5 ms |
+| `test/unit/v3-analytics-errors.test.mjs` | 2 | 0 | 0 | 26.9 ms |
+| `test/unit/v3-mode2-storage.test.mjs` | 3 | 0 | 0 | 11.0 ms |
+| `test/unit/v4-plugins-metrics.test.mjs` | 2 | 0 | 0 | 28.0 ms |
+| `test/unit/v4-security-nestjs-webhook.test.mjs` | 4 | 0 | 0 | 84.3 ms |
+
+<details>
+<summary>Detailed test cases for v5.0.1 (48 cases)</summary>
+
+- **`test/integration/api-dashboard.test.mjs`**
+  - [PASS] builtin mode mounts dashboard UI with watermark and authenticated APIs on Express (80.7 ms)
+  - [PASS] devivance trace headers, /api/devtools/handshake, /api/traces/:traceId, and .env IVANCE_SECRET work end-to-end (24.2 ms)
+  - [PASS] api mode serves standalone REST API with Bearer auth and disables HTML UI (14.2 ms)
+  - [PASS] disabled mode still collects metrics while disabling dashboard and API endpoints (14.9 ms)
+- **`test/integration/frameworks.test.mjs`**
+  - [PASS] Express integration (CJS style init + middleware + error handler) (106.6 ms)
+  - [PASS] Fastify integration (await init + app.register(nw.fastify)) (78.8 ms)
+  - [PASS] Hono integration (app.use('*', nw.hono())) (14.9 ms)
+  - [PASS] Generic node:http integration + health check (15.2 ms)
+- **`test/integration/npm-pack.test.mjs`**
+  - [PASS] npm pack tarball installs cleanly in a fresh project (CJS + ESM + TS config) (1402.2 ms)
+- **`test/integration/sse-stream.test.mjs`**
+  - [PASS] SSE /api/stream enforces auth and pushes live update events on Express (56 ms)
+  - [PASS] SSE /api/stream works with Web ReadableStream on Hono (13.2 ms)
+- **`test/integration/v2-infrastructure.test.mjs`**
+  - [PASS] V2 end-to-end: UbuntuAgent -> /api/ingest/system -> /api/server, /api/jobs, /api/alerts (68.9 ms)
+- **`test/integration/v3-analytics-dashboard.test.mjs`**
+  - [PASS] V3 end-to-end: analytics funnels, searchable logs, error resolution, and multi-project ingestion (76.3 ms)
+- **`test/integration/v4-ecosystem.test.mjs`**
+  - [PASS] V4 end-to-end: custom metrics API, security API, plugins, and dashboard tabs (63.7 ms)
+- **`test/unit/config.test.mjs`**
+  - [PASS] CJS and ESM exports expose defineConfig and config utilities (7.2 ms)
+  - [PASS] auto-discovers nodewatch.config.js (CJS) and resolves defaults (4.2 ms)
+  - [PASS] auto-discovers nodewatch.config.ts natively and supports defineConfig (40.7 ms)
+  - [PASS] resolves env references, env overrides, and redacts secrets cleanly (1.7 ms)
+  - [PASS] throws clear NodeWatchConfigError on invalid config values (1.4 ms)
+  - [PASS] auto-loads optional IVANCE_SECRET from .env and supports opt-in autoGenerateSecret (1.7 ms)
+- **`test/unit/core-storage.test.mjs`**
+  - [PASS] BoundedRingBuffer enforces capacity and drains oldest-first (1.5 ms)
+  - [PASS] TelemetryRedactor scrubs headers, query params, URIs, circular objects, and hashes IPs (1 ms)
+  - [PASS] normalizeAndFingerprintError groups dynamic IDs into stable fingerprints (0.6 ms)
+  - [PASS] Mode 2 schema generators emit valid table/collection definitions (0.7 ms)
+  - [PASS] SqliteStorageAdapter auto-initializes .nodewatch, writes batches, queries metrics/errors, and prunes retention (23 ms)
+- **`test/unit/db-monitors.test.mjs`**
+  - [PASS] sanitizeQueryFingerprint strips string and numeric literals (0.9 ms)
+  - [PASS] PostgresMonitorAdapter collects health, pool, size, locks, slow queries and wraps client (32.4 ms)
+  - [PASS] MysqlMonitorAdapter collects stats and degrades gracefully when performance_schema fails (1.1 ms)
+  - [PASS] MongoMonitorAdapter collects stats and handles unprivileged serverStatus gracefully (1 ms)
+  - [PASS] Missing optional DB driver never crashes app and reports redacted down status (20 ms)
+  - [PASS] instrumentDatabase and trackQuery log all query hits (fast, slow, and failed) and expose queryLogs (12.7 ms)
+- **`test/unit/jobs-alerts.test.mjs`**
+  - [PASS] trackJob and recordJob track pending, completed, failed, retry counts, and duration (31.5 ms)
+  - [PASS] AlertEngine evaluates thresholds, respects cooldown, auto-resolves, and notifies Telegram + Email (15.1 ms)
+  - [PASS] sendEmailAlertSmtp completes full SMTP handshake against a local TCP server (12.1 ms)
+- **`test/unit/system-agent.test.mjs`**
+  - [PASS] Linux /proc parsers extract CPU, memory, network, and disk I/O accurately (1.8 ms)
+  - [PASS] SystemCollector collects live host metrics and persists via NodeWatchEngine (21.3 ms)
+  - [PASS] UbuntuAgent ships metrics to remote collector and retains buffer on transient failure (4.5 ms)
+- **`test/unit/v3-analytics-errors.test.mjs`**
+  - [PASS] V3 analytics tracks visitors, sessions, custom events, conversions, and sequential funnels (16.2 ms)
+  - [PASS] V3 error lifecycle supports viewing occurrence events and updating group status (10.7 ms)
+- **`test/unit/v3-mode2-storage.test.mjs`**
+  - [PASS] PostgresStorageAdapter initializes schema, runs migrations, writes batches, and queries metrics/analytics (4.6 ms)
+  - [PASS] MysqlStorageAdapter initializes schema, runs migrations, writes batches, and queries requests (3 ms)
+  - [PASS] MongoStorageAdapter creates collections/indexes/TTL, writes batches, and queries analytics (3.4 ms)
+- **`test/unit/v4-plugins-metrics.test.mjs`**
+  - [PASS] V4 plugin architecture runs lifecycle hooks (init, onEvent filter/enrich, onBeforeFlush, shutdown) (18.1 ms)
+  - [PASS] V4 custom metrics API records counters, gauges, and histograms in SQLite (9.9 ms)
+- **`test/unit/v4-security-nestjs-webhook.test.mjs`**
+  - [PASS] detectSuspiciousRequest flags traversal, dotfiles, SQLi, XSS, and scanner UAs (1.1 ms)
+  - [PASS] V4 security monitoring records failed logins, rate limits, audit logs, and suspicious Express probes (45.8 ms)
+  - [PASS] NestJS interceptor captures controller exceptions and sendWebhookAlert dispatches JSON (13.2 ms)
+  - [PASS] NestJS interceptor propagates route/traceId through RxJS Observables and attributes slow queries (24.2 ms)
+
+</details>
+
 ## Release Verification — v5.0.0 (2026-12-11)
 
 - **Branch / Commit**: `feat/v5-devivance-extension` @ `e11d762`

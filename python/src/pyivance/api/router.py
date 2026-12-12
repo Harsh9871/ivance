@@ -9,7 +9,7 @@ from ..dashboard.renderer import render_dashboard_html
 from .auth import is_authorized_request
 
 _CORS_ALLOW_HEADERS = "Content-Type, Authorization, X-Pyivance-Key, X-NodeWatch-Key, X-Ivance-Key, X-Ivance-Secret, X-Ivance-Trace-Id"
-_PYIVANCE_VERSION = "5.0.0"
+_PYIVANCE_VERSION = "5.0.1"
 
 
 def _parse_int(val: str | None) -> int | None:
@@ -262,11 +262,31 @@ class DashboardRouter:
                     "slow": bool((l.get("meta") or {}).get("slow", False)),
                     "ok": (l.get("meta") or {}).get("ok", True) is not False,
                     "error": (l.get("meta") or {}).get("error") if isinstance((l.get("meta") or {}).get("error"), str) else None,
+                    "route": (l.get("meta") or {}).get("route") if isinstance((l.get("meta") or {}).get("route"), str) else None,
+                    "method": (l.get("meta") or {}).get("method") if isinstance((l.get("meta") or {}).get("method"), str) else None,
                     "traceId": l.get("traceId"),
                 }
                 for l in log_res["items"]
                 if (l.get("meta") or {}).get("kind") == "db_query"
             ]
+            if not db_queries:
+                slow_rows = st.query_db_slow_queries(project_id=project_id, trace_id=trace_id, limit=100)
+                db_queries = [
+                    {
+                        "id": sq["id"],
+                        "timestamp": sq["timestamp"],
+                        "level": "warn",
+                        "connectionName": sq["connectionName"],
+                        "fingerprint": sq["fingerprint"],
+                        "durationMs": sq["durationMs"],
+                        "slow": True,
+                        "ok": True,
+                        "route": sq.get("route"),
+                        "method": sq.get("method"),
+                        "traceId": sq.get("traceId"),
+                    }
+                    for sq in slow_rows
+                ]
             app_logs = [l for l in log_res["items"] if (l.get("meta") or {}).get("kind") != "db_query"]
             return _json_res(
                 200,

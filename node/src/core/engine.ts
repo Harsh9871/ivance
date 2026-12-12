@@ -302,8 +302,14 @@ export class NodeWatchEngine {
     });
   }
 
-  public recordDbSlowQuery(connectionName: string, fingerprint: string, durationMs: number): void {
+  public recordDbSlowQuery(
+    connectionName: string,
+    fingerprint: string,
+    durationMs: number,
+    ctx?: { route?: string; method?: string; traceId?: string }
+  ): void {
     if (!this.config.monitoring.database || this.closed) return;
+    const trace = getTraceContext();
     const event: DbSlowQueryEvent = {
       kind: "db_slow_query",
       id: crypto.randomUUID(),
@@ -312,6 +318,9 @@ export class NodeWatchEngine {
       timestamp: Date.now(),
       fingerprint: this.redactor.redactString(fingerprint),
       durationMs: Number(durationMs.toFixed(3)),
+      route: ctx?.route ?? trace?.route,
+      method: ctx?.method ?? trace?.method,
+      traceId: ctx?.traceId ?? trace?.traceId,
     };
     this.enqueue(event);
   }

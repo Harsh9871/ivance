@@ -407,6 +407,7 @@ export class MongoStorageAdapter implements StorageAdapter {
     const limit = Math.min(500, Math.max(1, filter.limit ?? 50));
     const q = buildMongoFilter(filter);
     if (filter.connectionName) q.connectionName = filter.connectionName;
+    if (filter.traceId) q.traceId = filter.traceId;
     const docs = await this.col("db_slow_queries").find(q).sort({ timestamp: -1 }).limit(limit).toArray();
     return docs as unknown as Array<Omit<DbSlowQueryEvent, "kind">>;
   }

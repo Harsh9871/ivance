@@ -58,6 +58,7 @@ export function getMongoCollectionSpecs(prefix = "nw_"): MongoCollectionSpec[] {
       collection: `${prefix}db_slow_queries`,
       indexes: [
         { keys: { projectId: 1, connectionName: 1, timestamp: -1 } },
+        { keys: { projectId: 1, traceId: 1 } },
         { keys: { expiresAt: 1 }, expireAfterSeconds: 0 },
       ],
     },

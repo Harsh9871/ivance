@@ -144,10 +144,26 @@ export class MysqlStorageAdapter implements StorageAdapter {
       { version: 2, name: "002_v2_infrastructure" },
       { version: 3, name: "003_v3_analytics" },
       { version: 4, name: "004_v4_ecosystem" },
+      { version: 5, name: "005_v5_slow_query_route" },
     ];
     let currentVersion = Math.max(0, ...seen);
     for (const m of migrations) {
       if (!seen.has(m.version)) {
+        if (m.version === 5) {
+          for (const alterSql of [
+            `ALTER TABLE ${this.p}db_slow_queries ADD COLUMN route TEXT`,
+            `ALTER TABLE ${this.p}db_slow_queries ADD COLUMN method VARCHAR(16)`,
+            `ALTER TABLE ${this.p}db_slow_queries ADD COLUMN trace_id VARCHAR(64)`,
+          ]) {
+            try {
+              await pool.query(alterSql);
+            } catch (err) {
+              const code = (err as { code?: string; errno?: number })?.code;
+              const errno = (err as { errno?: number })?.errno;
+              if (code !== "ER_DUP_FIELDNAME" && errno !== 1060) throw err;
+            }
+          }
+        }
         await pool.query(
           `INSERT INTO ${this.p}migrations (version, name, applied_at) VALUES (?, ?, ?)`,
           [m.version, m.name, Date.now()]
@@ -246,9 +262,9 @@ export class MysqlStorageAdapter implements StorageAdapter {
 
       for (const q of batch.dbSlowQueries) {
         await conn.query(
-          `INSERT INTO ${this.p}db_slow_queries (id, project_id, connection_name, timestamp, fingerprint, duration_ms)
-           VALUES (?, ?, ?, ?, ?, ?)`,
-          [q.id, q.projectId, q.connectionName, q.timestamp, q.fingerprint, q.durationMs]
+          `INSERT INTO ${this.p}db_slow_queries (id, project_id, connection_name, timestamp, fingerprint, duration_ms, route, method, trace_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [q.id, q.projectId, q.connectionName, q.timestamp, q.fingerprint, q.durationMs, q.route ?? null, q.method ?? null, q.traceId ?? null]
         );
       }
 
@@ -438,6 +454,7 @@ export class MysqlStorageAdapter implements StorageAdapter {
     const qb = new SqlParamBuilder("qmark");
     qb.addTimeWindow(filter);
     if (filter.connectionName) qb.add("connection_name = ?", filter.connectionName);
+    if (filter.traceId) qb.add("trace_id = ?", filter.traceId);
     const where = qb.whereSql();
     const { values } = qb.nextLimitOffset(limit);
     const [rows] = await this.ensurePool().query(
@@ -454,10 +471,11 @@ export class MysqlStorageAdapter implements StorageAdapter {
     const qb = new SqlParamBuilder("qmark");
     qb.addTimeWindow(filter);
     if (filter.connectionName) qb.add("connection_name = ?", filter.connectionName);
+    if (filter.traceId) qb.add("trace_id = ?", filter.traceId);
     const where = qb.whereSql();
     const { values } = qb.nextLimitOffset(limit);
     const [rows] = await this.ensurePool().query(
-      `SELECT id, project_id, connection_name, timestamp, fingerprint, duration_ms
+      `SELECT id, project_id, connection_name, timestamp, fingerprint, duration_ms, route, method, trace_id
        FROM ${this.p}db_slow_queries ${where} ORDER BY timestamp DESC LIMIT ?`,
       values
     );
