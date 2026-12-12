@@ -1,6 +1,6 @@
 {
   "name": "devivance",
-  "version": "5.0.0",
+  "version": "5.0.1",
   "private": true,
   "description": "Standalone Chrome DevTools extension connecting Inspect Element and Network requests to nodivance and pyivance.",
   "license": "Apache-2.0",

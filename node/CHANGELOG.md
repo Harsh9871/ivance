@@ -4,6 +4,12 @@ All notable changes to **NodeWatch** are documented in this file.
 
 The format follows [Semantic Versioning](https://semver.org/).
 
+## [5.0.1] - 2026-12-12
+
+### Added
+- **Slow Query Route & Trace Attribution ([engine.ts](src/core/engine.ts), [context.ts](src/core/context.ts), [router.ts](src/api/router.ts), [ui.ts](src/dashboard/ui.ts))**: Slow database queries (`DbSlowQueryEvent`) now capture and store `route`, `method`, and `traceId` from the active `AsyncLocalStorage` request context across SQLite, PostgreSQL, MySQL, and MongoDB adapters (with backward-compatible v5 schema migrations). The **Recent Slow Queries** table now displays the triggering `Route` and clickable `Trace` link, and `GET /api/traces/:traceId` falls back to slow queries when `logQueries` is disabled.
+- **NestJS RxJS Observable & Route Context Interceptor ([nestjs.ts](src/adapters/frameworks/nestjs.ts))**: Enhanced `createNestInterceptor` with zero-dependency RxJS Observable `.pipe()`/`.subscribe()` wrapping alongside Promise support, `req.route.path` route-template resolution, `updateTraceContext()`, and error attribution so slow queries triggered inside NestJS route handlers or interceptors are accurately linked to their route and trace.
+
 ## [5.0.0] - 2026-12-11
 
 ### Added

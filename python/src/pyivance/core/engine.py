@@ -246,9 +246,19 @@ class PyivanceEngine:
             }
         )
 
-    def record_db_slow_query(self, connection_name: str, fingerprint: str, duration_ms: float) -> None:
+    def record_db_slow_query(
+        self,
+        connection_name: str,
+        fingerprint: str,
+        duration_ms: float,
+        *,
+        route: str | None = None,
+        method: str | None = None,
+        trace_id: str | None = None,
+    ) -> None:
         if not self.config["monitoring"]["database"] or self._closed:
             return
+        ctx = get_trace_context()
         self.enqueue(
             {
                 "kind": "db_slow_query",
@@ -258,6 +268,9 @@ class PyivanceEngine:
                 "timestamp": int(time.time() * 1000),
                 "fingerprint": self.redactor.redact_string(fingerprint),
                 "duration_ms": round(duration_ms, 2),
+                "route": route if route is not None else (ctx.route if ctx else None),
+                "method": method if method is not None else (ctx.method if ctx else None),
+                "trace_id": trace_id if trace_id is not None else (ctx.trace_id if ctx else None),
             }
         )
 
