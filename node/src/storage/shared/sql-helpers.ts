@@ -179,6 +179,9 @@ export function mapDbSlowQueryRow(r: Record<string, unknown>): Omit<DbSlowQueryE
     timestamp: Number(r.timestamp),
     fingerprint: String(r.fingerprint),
     durationMs: Number(r.duration_ms),
+    route: r.route ? String(r.route) : undefined,
+    method: r.method ? String(r.method) : undefined,
+    traceId: r.trace_id ? String(r.trace_id) : undefined,
   };
 }
 

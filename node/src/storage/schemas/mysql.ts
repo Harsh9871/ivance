@@ -105,7 +105,11 @@ CREATE TABLE IF NOT EXISTS ${prefix}db_slow_queries (
   timestamp BIGINT NOT NULL,
   fingerprint TEXT NOT NULL,
   duration_ms DOUBLE NOT NULL,
+  route TEXT,
+  method VARCHAR(16),
+  trace_id VARCHAR(64),
   INDEX idx_${prefix}dbsq_proj_conn_ts (project_id, connection_name, timestamp DESC),
+  INDEX idx_${prefix}dbsq_proj_trace (project_id, trace_id),
   CONSTRAINT fk_${prefix}dbsq_project FOREIGN KEY (project_id) REFERENCES ${prefix}projects(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

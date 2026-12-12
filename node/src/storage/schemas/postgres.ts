@@ -98,9 +98,16 @@ CREATE TABLE IF NOT EXISTS ${prefix}db_slow_queries (
   connection_name VARCHAR(128) NOT NULL,
   timestamp BIGINT NOT NULL,
   fingerprint TEXT NOT NULL,
-  duration_ms DOUBLE PRECISION NOT NULL
+  duration_ms DOUBLE PRECISION NOT NULL,
+  route TEXT,
+  method VARCHAR(16),
+  trace_id VARCHAR(64)
 );
+ALTER TABLE ${prefix}db_slow_queries ADD COLUMN IF NOT EXISTS route TEXT;
+ALTER TABLE ${prefix}db_slow_queries ADD COLUMN IF NOT EXISTS method VARCHAR(16);
+ALTER TABLE ${prefix}db_slow_queries ADD COLUMN IF NOT EXISTS trace_id VARCHAR(64);
 CREATE INDEX IF NOT EXISTS idx_${prefix}dbsq_proj_conn_ts ON ${prefix}db_slow_queries (project_id, connection_name, timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_${prefix}dbsq_proj_trace ON ${prefix}db_slow_queries (project_id, trace_id);
 
 CREATE TABLE IF NOT EXISTS ${prefix}health_snapshots (
   id VARCHAR(64) PRIMARY KEY,

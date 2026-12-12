@@ -27,6 +27,23 @@ test("PostgresStorageAdapter initializes schema, runs migrations, writes batches
           return { rows: [{ timestamp: 1000, method: "GET", route_key: "/ok", status_code: 200, duration_ms: 15, is_slow: false }] };
         }
         if (sql.includes("FROM custom_error_groups")) return { rows: [errorGroupRow] };
+        if (sql.includes("FROM custom_db_slow_queries")) {
+          return {
+            rows: [
+              {
+                id: "sq1",
+                project_id: "p1",
+                connection_name: "pg_main",
+                timestamp: 1000,
+                fingerprint: "SELECT * FROM users",
+                duration_ms: 210,
+                route: "/api/users/:id",
+                method: "GET",
+                trace_id: "tr-pg-1",
+              },
+            ],
+          };
+        }
         if (sql.includes("UPDATE custom_error_groups")) return { rows: [], rowCount: 1 };
         if (sql.includes("DELETE FROM")) return { rows: [], rowCount: 2 };
         return { rows: [] };
@@ -60,7 +77,20 @@ test("PostgresStorageAdapter initializes schema, runs migrations, writes batches
     logs: [{ kind: "log", id: "l1", projectId: cfg.app.projectId, timestamp: 1000, level: "info", message: "hello" }],
     errors: [{ kind: "error", id: "e1", projectId: cfg.app.projectId, timestamp: 1000, fingerprint: "fp1", name: "Error", message: "boom" }],
     dbMetrics: [],
-    dbSlowQueries: [],
+    dbSlowQueries: [
+      {
+        kind: "db_slow_query",
+        id: "sq1",
+        projectId: cfg.app.projectId,
+        connectionName: "pg_main",
+        timestamp: 1000,
+        fingerprint: "SELECT * FROM users",
+        durationMs: 210,
+        route: "/api/users/:id",
+        method: "GET",
+        traceId: "tr-pg-1",
+      },
+    ],
     healthSnapshots: [],
     systemMetrics: [],
     jobs: [],
@@ -71,6 +101,11 @@ test("PostgresStorageAdapter initializes schema, runs migrations, writes batches
 
   const metrics = await adapter.queryMetrics({ projectId: cfg.app.projectId, from: 0, to: 5000 });
   assert.equal(metrics.totalRequests, 1);
+  assert.ok(executedSql.some((e) => e.sql.includes("INSERT INTO custom_db_slow_queries") && e.params?.includes("/api/users/:id") && e.params?.includes("tr-pg-1")));
+  const pgSlow = await adapter.queryDbSlowQueries({ traceId: "tr-pg-1" });
+  assert.equal(pgSlow.length, 1);
+  assert.equal(pgSlow[0].route, "/api/users/:id");
+  assert.equal(pgSlow[0].traceId, "tr-pg-1");
   assert.equal(await adapter.updateErrorStatus("grp-1", "resolved"), true);
   const pruned = await adapter.pruneBefore(2000);
   assert.ok(pruned.deletedRows > 0);
@@ -97,6 +132,9 @@ test("MysqlStorageAdapter initializes schema, runs migrations, writes batches, a
           if (sql.includes("COUNT(*)")) return [[{ cnt: 1 }], []];
           if (sql.includes("FROM nw_request_logs")) {
             return [[{ id: "r1", project_id: "p1", timestamp: 1000, method: "POST", path: "/pay", route: "/pay", status_code: 201, duration_ms: 42, is_slow: 0 }], []];
+          }
+          if (sql.includes("FROM nw_db_slow_queries")) {
+            return [[{ id: "sq-my-1", project_id: "p1", connection_name: "mysql_main", timestamp: 1000, fingerprint: "SELECT * FROM pay", duration_ms: 190, route: "/pay", method: "POST", trace_id: "tr-my-1" }], []];
           }
           if (sql.includes("UPDATE nw_error_groups")) return [{ affectedRows: 1 }, []];
           if (sql.includes("DELETE FROM")) return [{ affectedRows: 1 }, []];
@@ -131,6 +169,38 @@ test("MysqlStorageAdapter initializes schema, runs migrations, writes batches, a
   const reqs = await adapter.queryRequests({ method: "POST" });
   assert.equal(reqs.total, 1);
   assert.equal(reqs.items[0].method, "POST");
+  await adapter.writeBatch({
+    requests: [],
+    logs: [],
+    errors: [],
+    dbMetrics: [],
+    dbSlowQueries: [
+      {
+        kind: "db_slow_query",
+        id: "sq-my-1",
+        projectId: cfg.app.projectId,
+        connectionName: "mysql_main",
+        timestamp: 1000,
+        fingerprint: "SELECT * FROM pay",
+        durationMs: 190,
+        route: "/pay",
+        method: "POST",
+        traceId: "tr-my-1",
+      },
+    ],
+    healthSnapshots: [],
+    systemMetrics: [],
+    jobs: [],
+    analytics: [],
+    customMetrics: [],
+    securityEvents: [],
+  });
+  assert.ok(executed.some((e) => e.sql.includes("INSERT INTO nw_db_slow_queries") && e.params?.includes("tr-my-1")));
+  const mySlow = await adapter.queryDbSlowQueries({ traceId: "tr-my-1" });
+  assert.equal(mySlow.length, 1);
+  assert.equal(mySlow[0].route, "/pay");
+  assert.equal(mySlow[0].method, "POST");
+  assert.equal(mySlow[0].traceId, "tr-my-1");
   assert.equal(await adapter.updateErrorStatus("g1", "ignored"), true);
   await adapter.close();
 });
@@ -227,7 +297,20 @@ test("MongoStorageAdapter creates collections/indexes/TTL, writes batches, and q
     logs: [],
     errors: [{ kind: "error", id: "e1", projectId: cfg.app.projectId, timestamp: 1000, fingerprint: "fp1", name: "Error", message: "mongo boom" }],
     dbMetrics: [],
-    dbSlowQueries: [],
+    dbSlowQueries: [
+      {
+        kind: "db_slow_query",
+        id: "sq-mongo-1",
+        projectId: cfg.app.projectId,
+        connectionName: "mongo_main",
+        timestamp: 1000,
+        fingerprint: "orders.find()",
+        durationMs: 260,
+        route: "/api/orders",
+        method: "POST",
+        traceId: "tr-mg-1",
+      },
+    ],
     healthSnapshots: [],
     systemMetrics: [],
     jobs: [],
@@ -247,6 +330,10 @@ test("MongoStorageAdapter creates collections/indexes/TTL, writes batches, and q
   const errs = await adapter.queryErrors({});
   assert.equal(errs.total, 1);
   assert.equal(await adapter.updateErrorStatus(errs.items[0].id, "resolved"), true);
+  const mgSlow = await adapter.queryDbSlowQueries({ traceId: "tr-mg-1" });
+  assert.equal(mgSlow.length, 1);
+  assert.equal(mgSlow[0].route, "/api/orders");
+  assert.equal(mgSlow[0].traceId, "tr-mg-1");
   await adapter.close();
 
   // Verify missing driver error message on fresh directory

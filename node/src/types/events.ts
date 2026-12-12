@@ -75,6 +75,9 @@ export interface DbSlowQueryEvent {
   timestamp: number;
   fingerprint: string;
   durationMs: number;
+  route?: string;
+  method?: string;
+  traceId?: string;
 }
 
 export interface HealthSnapshot {

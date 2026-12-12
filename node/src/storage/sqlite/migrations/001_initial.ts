@@ -238,4 +238,14 @@ export const SQLITE_MIGRATIONS: readonly SqliteMigration[] = [
       CREATE INDEX IF NOT EXISTS idx_nw_sec_proj_type_ts ON nw_security_events (project_id, event_type, timestamp DESC);
     `,
   },
+  {
+    version: 5,
+    name: "005_v5_slow_query_route",
+    upSql: `
+      ALTER TABLE nw_db_slow_queries ADD COLUMN route TEXT;
+      ALTER TABLE nw_db_slow_queries ADD COLUMN method TEXT;
+      ALTER TABLE nw_db_slow_queries ADD COLUMN trace_id TEXT;
+      CREATE INDEX IF NOT EXISTS idx_nw_dbsq_proj_trace ON nw_db_slow_queries (project_id, trace_id);
+    `,
+  },
 ];

@@ -113,7 +113,10 @@ class SqliteStorageAdapter:
                 connection_name TEXT NOT NULL,
                 timestamp INTEGER NOT NULL,
                 fingerprint TEXT NOT NULL,
-                duration_ms REAL NOT NULL
+                duration_ms REAL NOT NULL,
+                route TEXT,
+                method TEXT,
+                trace_id TEXT
             );
             CREATE TABLE IF NOT EXISTS nw_health_snapshots (
                 id TEXT PRIMARY KEY,
@@ -208,6 +211,15 @@ class SqliteStorageAdapter:
                 resolved_at INTEGER
             );
             """
+        )
+        existing_cols = {
+            r["name"] for r in conn.execute("PRAGMA table_info(nw_db_slow_queries)").fetchall()
+        }
+        for col, col_type in (("route", "TEXT"), ("method", "TEXT"), ("trace_id", "TEXT")):
+            if col not in existing_cols:
+                conn.execute(f"ALTER TABLE nw_db_slow_queries ADD COLUMN {col} {col_type}")
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_nw_dbsq_proj_trace ON nw_db_slow_queries (project_id, trace_id)"
         )
         conn.commit()
         self._conn = conn
@@ -332,8 +344,18 @@ class SqliteStorageAdapter:
                         )
                     elif kind == "db_slow_query":
                         conn.execute(
-                            "INSERT INTO nw_db_slow_queries (id, project_id, connection_name, timestamp, fingerprint, duration_ms) VALUES (?, ?, ?, ?, ?, ?)",
-                            (ev["id"], ev["project_id"], ev["connection_name"], ev["timestamp"], ev["fingerprint"], ev["duration_ms"]),
+                            "INSERT INTO nw_db_slow_queries (id, project_id, connection_name, timestamp, fingerprint, duration_ms, route, method, trace_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            (
+                                ev["id"],
+                                ev["project_id"],
+                                ev["connection_name"],
+                                ev["timestamp"],
+                                ev["fingerprint"],
+                                ev["duration_ms"],
+                                ev.get("route"),
+                                ev.get("method"),
+                                ev.get("trace_id"),
+                            ),
                         )
                     elif kind == "health":
                         conn.execute(
@@ -391,7 +413,15 @@ class SqliteStorageAdapter:
                             ),
                         )
 
-    def _time_where(self, project_id: str | None, from_ts: int | None, to_ts: int | None, col: str = "timestamp") -> tuple[str, list[Any]]:
+    def _time_where(
+        self,
+        project_id: str | None,
+        from_ts: int | None,
+        to_ts: int | None,
+        col: str = "timestamp",
+        extra: list[str] | None = None,
+        extra_params: list[Any] | None = None,
+    ) -> tuple[str, list[Any]]:
         clauses = []
         params: list[Any] = []
         if project_id:
@@ -403,6 +433,10 @@ class SqliteStorageAdapter:
         if to_ts is not None:
             clauses.append(f"{col} <= ?")
             params.append(to_ts)
+        if extra:
+            clauses.extend(extra)
+        if extra_params:
+            params.extend(extra_params)
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         return where, params
 
@@ -719,9 +753,14 @@ class SqliteStorageAdapter:
             for r in rows
         ]
 
-    def query_db_slow_queries(self, *, project_id: str | None = None, from_ts: int | None = None, to_ts: int | None = None, limit: int = 100) -> list[dict[str, Any]]:
+    def query_db_slow_queries(self, *, project_id: str | None = None, from_ts: int | None = None, to_ts: int | None = None, trace_id: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
         with self._lock:
-            where, params = self._time_where(project_id, from_ts, to_ts)
+            extra: list[str] = []
+            extra_params: list[Any] = []
+            if trace_id:
+                extra.append("trace_id = ?")
+                extra_params.append(trace_id)
+            where, params = self._time_where(project_id, from_ts, to_ts, extra=extra, extra_params=extra_params)
             rows = self._require_conn().execute(
                 f"SELECT * FROM nw_db_slow_queries {where} ORDER BY timestamp DESC LIMIT ?",
                 [*params, limit],
@@ -734,6 +773,9 @@ class SqliteStorageAdapter:
                 "timestamp": r["timestamp"],
                 "fingerprint": r["fingerprint"],
                 "durationMs": r["duration_ms"],
+                "route": r["route"],
+                "method": r["method"],
+                "traceId": r["trace_id"],
             }
             for r in rows
         ]

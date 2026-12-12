@@ -137,6 +137,7 @@ export class PostgresStorageAdapter implements StorageAdapter {
         { version: 2, name: "002_v2_infrastructure" },
         { version: 3, name: "003_v3_analytics" },
         { version: 4, name: "004_v4_ecosystem" },
+        { version: 5, name: "005_v5_slow_query_route" },
       ];
       let currentVersion = Math.max(0, ...seen);
       for (const m of migrations) {
@@ -246,9 +247,9 @@ export class PostgresStorageAdapter implements StorageAdapter {
 
       for (const q of batch.dbSlowQueries) {
         await client.query(
-          `INSERT INTO ${this.p}db_slow_queries (id, project_id, connection_name, timestamp, fingerprint, duration_ms)
-           VALUES ($1,$2,$3,$4,$5,$6)`,
-          [q.id, q.projectId, q.connectionName, q.timestamp, q.fingerprint, q.durationMs]
+          `INSERT INTO ${this.p}db_slow_queries (id, project_id, connection_name, timestamp, fingerprint, duration_ms, route, method, trace_id)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+          [q.id, q.projectId, q.connectionName, q.timestamp, q.fingerprint, q.durationMs, q.route ?? null, q.method ?? null, q.traceId ?? null]
         );
       }
 
@@ -440,6 +441,7 @@ export class PostgresStorageAdapter implements StorageAdapter {
     const qb = new SqlParamBuilder("dollar");
     qb.addTimeWindow(filter);
     if (filter.connectionName) qb.add("connection_name = ?", filter.connectionName);
+    if (filter.traceId) qb.add("trace_id = ?", filter.traceId);
     const where = qb.whereSql();
     const { limitPh, values } = qb.nextLimitOffset(limit);
     const res = await this.ensurePool().query(
@@ -456,10 +458,11 @@ export class PostgresStorageAdapter implements StorageAdapter {
     const qb = new SqlParamBuilder("dollar");
     qb.addTimeWindow(filter);
     if (filter.connectionName) qb.add("connection_name = ?", filter.connectionName);
+    if (filter.traceId) qb.add("trace_id = ?", filter.traceId);
     const where = qb.whereSql();
     const { limitPh, values } = qb.nextLimitOffset(limit);
     const res = await this.ensurePool().query(
-      `SELECT id, project_id, connection_name, timestamp, fingerprint, duration_ms
+      `SELECT id, project_id, connection_name, timestamp, fingerprint, duration_ms, route, method, trace_id
        FROM ${this.p}db_slow_queries ${where} ORDER BY timestamp DESC LIMIT ${limitPh}`,
       values
     );

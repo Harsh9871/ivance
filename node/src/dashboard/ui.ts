@@ -1307,10 +1307,12 @@ export function renderDashboardHtml(basePath: string, appName: string): string {
                 return '<tr><td class="mono">' + fmtTime(ql.timestamp) + '</td><td class="mono">' + esc(ql.connectionName) + '</td><td><span class="badge ' + stCls + '">' + stText + '</span></td><td class="mono">' + ql.durationMs + ' ms</td><td>' + trCell + '</td><td class="mono" style="white-space:normal">' + esc(ql.fingerprint) + (ql.error ? '<div style="color:#f87171;font-size:11px;margin-top:2px">' + esc(ql.error) + '</div>' : '') + '</td></tr>';
               }).join("") || '<tr><td colspan="6" class="empty">No executed queries captured yet. Wrap your client with NodeWatch.instrumentDatabase(connName, client) or call NodeWatch.trackQuery(...).</td></tr>') +
               '</tbody></table>' + renderPager("dbq", qlTotal) + '</div>' +
-            '<div class="panel"><h3>Recent Slow Queries</h3><table><thead><tr><th>Time</th><th>Connection</th><th>Duration</th><th>Fingerprint</th></tr></thead><tbody>' +
-            ((data.slowQueries || []).map((qItem) =>
-              '<tr><td class="mono">' + fmtTime(qItem.timestamp) + '</td><td class="mono">' + esc(qItem.connectionName) + '</td><td class="mono"><span class="badge b-warn">' + qItem.durationMs + ' ms</span></td><td class="mono" style="white-space:normal">' + esc(qItem.fingerprint) + '</td></tr>'
-            ).join("") || '<tr><td colspan="4" class="empty">No slow queries recorded.</td></tr>') +
+            '<div class="panel"><h3>Recent Slow Queries</h3><table><thead><tr><th>Time</th><th>Connection</th><th>Route</th><th>Duration</th><th>Trace</th><th>Fingerprint</th></tr></thead><tbody>' +
+            ((data.slowQueries || []).map((qItem) => {
+              const routeCell = qItem.route ? esc((qItem.method ? qItem.method + " " : "") + qItem.route) : '<span style="color:var(--dim)">-</span>';
+              const sqTraceCell = qItem.traceId ? '<button class="btn-link" data-trace-jump="' + esc(qItem.traceId) + '">' + esc(String(qItem.traceId).slice(0, 10)) + '</button>' : '<span class="mono" style="color:var(--dim)">-</span>';
+              return '<tr><td class="mono">' + fmtTime(qItem.timestamp) + '</td><td class="mono">' + esc(qItem.connectionName) + '</td><td class="mono">' + routeCell + '</td><td class="mono"><span class="badge b-warn">' + qItem.durationMs + ' ms</span></td><td>' + sqTraceCell + '</td><td class="mono" style="white-space:normal">' + esc(qItem.fingerprint) + '</td></tr>';
+            }).join("") || '<tr><td colspan="6" class="empty">No slow queries recorded.</td></tr>') +
             '</tbody></table></div>';
         } else if (activeTab === "server") {
           const data = await apiGet("/server" + q);
